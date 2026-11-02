@@ -10,14 +10,17 @@ on Android and iOS. Built on [mitmproxy](https://mitmproxy.org).
 [![License: MIT](https://img.shields.io/badge/license-MIT-22C55E)](LICENSE)
 ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-38BDF8)
 ![mitmproxy 11+](https://img.shields.io/badge/mitmproxy-11%2B-C084FC)
-![macOS | Linux](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Linux-94A3B8)
+![macOS | Windows | Linux](https://img.shields.io/badge/runs%20on-macOS%20%7C%20Windows%20%7C%20Linux-94A3B8)
 ![Android | iOS](https://img.shields.io/badge/devices-Android%20%7C%20iOS-FBBF24)
 
 [Quick start](#quick-start) ·
 [Features](#features) ·
+[QA cases](#qa-cases-and-scenarios) ·
+[Desktop app](#desktop-app-dmg--exe) ·
 [Your app's folder](#your-apps-folder-profiles) ·
 [Devices](#connect-a-device) ·
 [AI assistants](#use-it-from-an-ai-assistant) ·
+[Landing page](docs/index.html) ·
 [Slides](docs/presentation.html)
 
 <img src="docs/img/panel.png" alt="The tamper panel: rules on the left, live traffic on the right" width="900">
@@ -56,11 +59,22 @@ before pointing it at your own app.
 | Which HTTPS hosts to decrypt | SSL Proxying | **Settings**: all / only these / all except these |
 | Show only some hosts | Focus | **◎** on any request in the Traffic list |
 | Block hosts | Block List | **Settings → Block list** (answered 403) |
+| Let only some hosts through | Allow List | **Settings → Allow list** (everything else answered 403) |
+| Drop cookies | Block Cookies | **Settings → Block cookies** (Cookie and Set-Cookie stripped) |
+| Change a request and send it again | Compose / Repeat Advanced | **Edit & repeat** in the inspector: method, URL, headers, body, once or up to 10 times |
+| Search inside calls | Find in Session | **Bodies** in the traffic search: matches headers and bodies too |
+| Save the session | Export Session | **⤓** in the toolbar: a `.har` file (auth and cookie headers hidden), ready for a bug report |
+| Share your setup | Import/Export Settings | **Settings → Import / export**: every rule, group, QA case and setting in one file |
+| One setup per app | Profiles | **Profile** picker in the toolbar (desktop app) or `proxy.sh --profile <folder>` |
 | Disable caching | No Caching | **Settings → No caching** |
 | Look inside a call | Structure | **Inspect**: headers, formatted body, *Save response as mock* |
 | Your API at a glance | — | **Endpoints** tab: every endpoint and base URL, with your mocks for each |
+| Switch the app between test states | — | **QA cases**: a case number with one scenario per state; one click switches all its tampers |
+| Switch tampers together | Map Local groups | **Groups** with one switch, and **Only this** |
+| Resend a call | Repeat | **Repeat** on any request (your rules apply to it too) |
 | Repeatable device checks | — | `run.sh`: mocks + taps + "is this text on screen?" (Android) |
-| Works with AI assistants | — | [`SKILL.md`](SKILL.md) / [`AGENTS.md`](AGENTS.md) |
+| Works with AI assistants | — | **MCP server** (traffic, repeat, cases, rules) + [`SKILL.md`](SKILL.md) / [`AGENTS.md`](AGENTS.md); their changes show up live in the panel |
+| Desktop app | yes | **.dmg** (macOS) and **.exe** (Windows), built by GitHub Actions |
 | Price | paid license | **free, MIT** |
 
 Everything you set up is a plain JSON file: easy to read, share with your team, or keep next to a ticket.
@@ -136,6 +150,14 @@ With two or more environments the Endpoints tab shows a button for each.
 
 ## The panel
 
+One window laid out like Proxyman: a toolbar (pause, new rule, clear, repeat, the *Listening on* address),
+a sidebar (**QA Cases** as folders with their scenarios inside, **Tools** for each rule type, **Favorites**
+for focused hosts, **Domains**), the traffic table with content-type filters (All · HTTP · HTTPS · WebSocket ·
+JSON · Form · XML · JS · CSS · GraphQL · This case · Tampered · Errors), and the inspector below or beside it
+(request and response with Header · Query · Body · Raw). Arrow keys move through the requests; double-click
+one to mock it. The status bar shows what is being tested and when the agent last changed something.
+*(The screenshots below are from the previous layout.)*
+
 <table>
 <tr>
 <td width="50%"><img src="docs/img/editor-map-local.png" alt="Rule editor with Map Local"></td>
@@ -162,6 +184,72 @@ and your app's read timeout for the breakpoint countdown.</td>
 the list; **✕** unfocuses one, **Unfocus all** clears them.
 
 **Shortcuts:** `N` new rule · `/` search traffic · `Ctrl+Enter` save · `Esc` close.
+
+**Live:** the panel updates the moment anything changes, from another tab, from an AI assistant
+or from a hand edit of `rules.json`. A toast says who changed what (*Agent: now testing TC-2481 · 30%*)
+and the changed rows light up briefly. Two people saving at once never overwrite each other: the
+later save is re-applied on top of the newer rules.
+
+## QA cases and scenarios
+
+For testers who check the same screens in several states. Instead of switching rules one by one,
+you flip one switch and the app is in the state you want to check.
+
+| | What it is | Example |
+|---|---|---|
+| **Case** | One item from your test plan: a number (free text), with an optional name and link | `TC-2481`, a Jira key |
+| **Scenario** | One state to check inside a case, with an optional note on what to look for | *0%*, *30%*, *Empty list*, *Server error* |
+| **Tamper** | An ordinary rule (Map Local, Rewrite, Delay…) that belongs to a scenario | `GET /api/progress` → `mocks/progress_30.json` |
+
+```
+TC-2481 · Profile progress
+├── 0%            off
+├── 30%           on    ← the app is in this state, all its tampers apply
+└── Server error  off
+```
+
+**Set one up**
+
+1. In the sidebar's **QA Cases**, click **+** and type the case number.
+2. **Add scenario**: name it and, optionally, say what to check.
+3. **Add tamper**, or **Mock** a request in Traffic while the scenario is open. The new rule goes into that scenario.
+
+**Test with it**
+
+1. Click a scenario to see its tampers. This changes nothing in the app.
+2. Flip its switch: the app is now in that state. **Only one scenario of all cases is on at a time**,
+   so turning one on turns off the others, in every case.
+3. The status bar says what is on (*Now testing TC-2481 · 30%*). The traffic filter **This case · TC-2481**
+   shows only the calls that this case's tampers handled.
+4. **Turn off**, in the status bar or the case header, switches every scenario off.
+
+**Good to know**
+
+- Switching scenarios leaves rules and groups outside cases alone. They stay on, and the first match
+  wins, so one higher in the list can answer before your scenario does. If a scenario seems to do
+  nothing, look in **Tools → All rules**.
+- A case number is unique, up to 80 characters, with no `/`. A scenario name is unique inside its case,
+  so *Server error* can exist in several cases. Changing a case's number keeps its scenarios and tampers.
+- Deleting a case or scenario also deletes its tampers. The message that follows offers **Undo**.
+
+<details>
+<summary><b>How cases are stored in rules.json</b></summary>
+
+```json
+{
+  "cases": [{"id": "TC-2481", "title": "Profile progress", "link": "https://example.com/TC-2481"}],
+  "groups": [{"name": "TC-2481 / 30%", "case": "TC-2481", "label": "30%", "enabled": true,
+              "note": "Orange bar, button says Continue"}],
+  "rules": [{"note": "30% done", "group": "TC-2481 / 30%", "url_regex": "/api/progress(\\?|$)",
+             "action": "map_local", "local_file": "mocks/progress_30.json", "status_code": 200}]
+}
+```
+
+A scenario is a group with `"case"` and `"label"`, named `"<case> / <label>"`; a rule joins it with
+`"group"`. Share cases by sending this file, or with **Settings → Import / export**. An AI assistant
+can build and switch them too: see [MCP server](#mcp-server).
+
+</details>
 
 ## Connect a device
 
@@ -242,12 +330,54 @@ blocked, with the status the app received); untouched calls go to `logs/unmatche
 
 ## Use it from an AI assistant
 
+### MCP server
+
+`lib/mcp_server.py` (Python standard library only) lets an assistant work with the running proxy,
+like Proxyman's MCP: read the captured traffic, find the failing request, explain it, and repeat it
+with a fix; create cases and scenarios, switch the app to a scenario, add or change rules. Every
+change appears live in the panel, labelled *Agent*. Auth and cookie headers are hidden and secrets
+in bodies are scrubbed before anything reaches the assistant.
+
+```bash
+claude mcp add tamper-proxy -- python3 /path/to/tamper-proxy/lib/mcp_server.py
+```
+
+Tools: `status`, `list_traffic`, `get_request`, `repeat_request`, `list_cases`, `create_case`,
+`add_scenario`, `activate_scenario`, `deactivate_cases`, `import_spec_as_scenario`, `list_rules`,
+`add_rule`, `update_rule`, `set_rule_enabled`, `create_group`, `solo_group`, and more. The proxy
+must be running with its panel (it finds it through `~/.cache/tamper-proxy/panel.json`, readable
+only by you).
+
+### Skill
+
 [`SKILL.md`](SKILL.md) teaches Claude Code, and through [`AGENTS.md`](AGENTS.md) other coding
 assistants (Copilot, Cursor…), to use tamper-proxy instead of Charles: start it, find the
 endpoint, write the rule, change settings, then prove the mock was served from
 `logs/served.jsonl`. Everything an assistant does shows up live in the panel.
 
 To install it as a Claude Code skill, link the repo into `~/.claude/skills/tamper-proxy`.
+
+## Desktop app (.dmg / .exe)
+
+The same proxy and panel in a native window, for teammates who don't use a terminal. Rules,
+settings, logs and saved mocks live in the user's data folder (`~/Library/Application Support/Tamper Proxy`
+or `%APPDATA%\Tamper Proxy`). The app menu adds a tamper folder, opens the data folder and shows the
+certificate files.
+
+- **Download:** run the **desktop** workflow from the repo's Actions tab (or push a tag like `v1.0.0`
+  for a release). It builds `TamperProxy-mac-arm64.dmg`, `TamperProxy-mac-x86_64.dmg` and `TamperProxy.exe`.
+- **Build locally on a Mac:** `bash desktop/build_mac.sh` → `dist/TamperProxy.dmg`. The `.exe` needs
+  Windows (the workflow does it).
+- **Not code-signed:** the first open needs right-click → **Open** on macOS (or *Privacy & Security →
+  Open Anyway*), and **More info → Run anyway** in Windows SmartScreen.
+- Devices still need the proxy's certificate, as in [Connect a device](#connect-a-device).
+- **Profiles:** the toolbar's profile picker (or *File → Switch profile…*) runs another app's folder (its rules,
+  settings, mocks, endpoints and tamper folders), exactly like `proxy.sh --profile`. *File → Open profile folder…*
+  adds any folder. The app restarts the proxy for the new profile.
+- **Already running:** when `proxy.sh` is running, the app opens its window on that proxy instead; when the ports
+  are taken by something else, it picks the next free ones and says so.
+- **Menus** follow Charles: File (profiles, HAR export, import/export), View, Proxy, Tools (No caching, Block cookies,
+  Map Local, Rewrite, Breakpoints…), Help.
 
 ## Repeatable checks (Android)
 

@@ -141,6 +141,7 @@ export TAMPER_LIBRARY="$LIBRARY"
 export TAMPER_ENDPOINTS="$ENDPOINTS"
 if [ -n "$PROFILE" ] && [ -d "$PROFILE/responses" ]; then export TAMPER_RESPONSES="$PROFILE/responses"; fi
 export TAMPER_PROXY_HOST="$HOST_IP"
+if [ -n "$PROFILE" ]; then export TAMPER_PROFILE_NAME="$(basename "$PROFILE")"; fi
 export TAMPER_PROXY_PORT="$PORT"
 COMMON=(--listen-host 0.0.0.0 -p "$PORT" -s "$HERE/lib/tamper_addon.py"
         --set validate_inbound_headers=false --set termlog_verbosity=warn)

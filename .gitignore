@@ -19,3 +19,7 @@ profiles/example/artifacts/
 __pycache__/
 *.pyc
 .DS_Store
+
+# desktop build output
+dist/
+build/

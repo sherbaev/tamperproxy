@@ -1,0 +1,4 @@
+# The desktop app (desktop/app.py) and its build: the proxy + a native window + the packager.
+mitmproxy>=11.0
+pywebview>=5.0
+pyinstaller>=6.6

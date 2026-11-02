@@ -6,12 +6,12 @@ responses/, mocks/ and the TAMPER_LIBRARY folders.
 
 import os
 import re
-import uuid
 from pathlib import Path
 
 import rules as rules_lib
 
-TOOLKIT_DIR = Path(__file__).resolve().parent.parent
+# TAMPER_HOME: where responses/ and profiles/ live when the code runs from a packaged app.
+TOOLKIT_DIR = Path(os.environ.get("TAMPER_HOME") or Path(__file__).resolve().parent.parent)
 # A profile can bring ready responses in its own backend format (proxy.sh --profile).
 RESPONSES_DIR = Path(os.environ.get("TAMPER_RESPONSES") or TOOLKIT_DIR / "responses")
 # With a profile, saved mocks go into the profile's own mocks/ folder.
@@ -25,11 +25,13 @@ SAFE_NAME = re.compile(r"[^A-Za-z0-9._-]+")
 ENDPOINT_LINE = re.compile(r"^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS)\s+(\S+)")
 BASE_LINE = re.compile(r"^([A-Z0-9_]+)\s+([a-z]+)\s+(https?://\S+)")
 GROUP_SEPARATOR = "·"
+REPLAY_METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
 
 
 def roots():
     """Folders the panel may list/read: stock responses, saved mocks, configured libraries."""
-    libraries = [Path(p).expanduser() for p in os.environ.get("TAMPER_LIBRARY", "").split(":") if p.strip()]
+    # os.pathsep: ":" on macOS/Linux (proxy.sh), ";" on Windows, where paths themselves contain ":".
+    libraries = [Path(p).expanduser() for p in os.environ.get("TAMPER_LIBRARY", "").split(os.pathsep) if p.strip()]
     return [root.resolve() for root in [RESPONSES_DIR, MOCKS_DIR, *libraries] if root.is_dir()]
 
 
@@ -137,10 +139,6 @@ def unique_mock_path(name):
     return candidate
 
 
-def with_ids(raw_rules):
-    return [{**rule, "id": rule.get("id") or uuid.uuid4().hex[:8]} for rule in raw_rules]
-
-
 def _status(value):
     status = int(value)
     if not MIN_STATUS <= status <= MAX_STATUS:
@@ -155,6 +153,28 @@ def _headers(raw):
     if any(not name or any(c in name + value for c in "\r\n") for name, value in clean):
         raise ValueError("header names must be non-empty and headers cannot contain line breaks")
     return clean
+
+
+def clean_replay(raw):
+    """Validate a Repeat request: {"id", "method"?, "url"?, "headers"?, "body"?}; returns (id, edits)."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not raw["id"]:
+        raise ValueError("repeat needs the id of a recent request")
+    edits = {}
+    method = raw.get("method")
+    if method:
+        if str(method).upper() not in REPLAY_METHODS:
+            raise ValueError(f"method must be one of {', '.join(REPLAY_METHODS)}")
+        edits["method"] = str(method).upper()
+    url = raw.get("url")
+    if url:
+        if not re.match(r"^https?://[^/\s]+", str(url)) or any(c in str(url) for c in "\r\n "):
+            raise ValueError("url must be a full http(s) URL")
+        edits["url"] = str(url)
+    if "headers" in raw and raw["headers"] is not None:
+        edits["headers"] = _headers(raw["headers"])
+    if raw.get("body") is not None:
+        edits["body"] = str(raw["body"])
+    return raw["id"], edits
 
 
 def clean_decision(raw, base_dir):

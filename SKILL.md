@@ -5,6 +5,11 @@ description: Mock, rewrite, redirect, slow down, block or pause a mobile app's H
 
 # tamper-proxy for assistants
 
+**Prefer the MCP server when it is connected** (`tamper-proxy` tools: `status`, `list_traffic`,
+`get_request`, `repeat_request`, `list_cases`, `activate_scenario`, `add_rule`…): it validates every
+change, never overwrites a concurrent edit, and the human sees each change live in the panel,
+labelled as yours. The file workflow below works without it.
+
 You drive tamper-proxy through two JSON files and two log files. The proxy re-reads the JSON files
 whenever they change, so **applying a change = saving a file**. The browser panel shows the same
 state to the human; never fight it, just edit the files. Paths are relative to the tamper-proxy
@@ -37,7 +42,12 @@ escape dots, `{param}` → `[^/]+`, end with `(\?|$)` so `/orders` does not also
 
 ## 3. Write the rule
 
-Keep the existing rules; insert yours where it should win (first match wins). One rule per object:
+Keep the existing rules; insert yours where it should win (first match wins). `rules.json` is either an
+array of rules, or `{"cases": [...], "groups": [...], "rules": [...]}` when groups or QA cases exist:
+keep whichever shape the file has. A rule with `"group": "<name>"` only applies while that group is
+`"enabled"`. A QA case (`{"id": "TC-2481", "title": "...", "link": "..."}`) holds scenarios: groups with
+`"case": "TC-2481", "label": "30%"` named `"TC-2481 / 30%"`; only one scenario of all cases should be on.
+One rule per object:
 
 ```json
 {"note": "why", "url_regex": "/api/orders(\\?|$)", "methods": ["GET"],
@@ -59,8 +69,8 @@ Bodies for `map_local`: an error or empty state → `responses/<status>_*.json` 
 `local_file` paths start from the profile folder. Never put real customer data,
 tokens or passwords in rules or mocks.
 
-Validate before saving: the JSON parses and every `url_regex` compiles (`python3 -c "import json,re;
-[re.compile(r['url_regex']) for r in json.load(open('rules.json'))]"`). A broken file is ignored and
+Validate before saving: the JSON parses and every `url_regex` compiles (`python3 -c "import json,re; d=json.load(open('rules.json'));
+[re.compile(r['url_regex']) for r in (d if isinstance(d, list) else d['rules'])]"`). A broken file is ignored and
 the previous rules stay active, so a typo silently does nothing.
 
 ## 4. Settings

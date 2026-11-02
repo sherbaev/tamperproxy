@@ -5,7 +5,9 @@ global latency. Pure functions, no mitmproxy import; saved as settings.json next
       "ssl":   {"mode": "all", "hosts": []},        all | only | except
       "focus": {"enabled": false, "hosts": []},     Traffic shows only these hosts
       "block": {"enabled": false, "hosts": []},     answered 403, never reach the server
+      "allow": {"enabled": false, "hosts": []},     only these hosts get through; every other one gets 403
       "no_cache": false,                            strip cache headers both ways
+      "block_cookies": false,                       strip Cookie (request) and Set-Cookie (response)
       "latency_ms": 0,                              added to every call (throttling)
       "app_timeout_s": 30                           breakpoint countdown (your app's read timeout)
     }
@@ -28,7 +30,9 @@ DEFAULTS = {
     "ssl": {"mode": "all", "hosts": []},
     "focus": {"enabled": False, "hosts": []},
     "block": {"enabled": False, "hosts": []},
+    "allow": {"enabled": False, "hosts": []},
     "no_cache": False,
+    "block_cookies": False,
     "latency_ms": 0,
     "app_timeout_s": 30,
 }
@@ -67,11 +71,14 @@ def validate(raw):
         raise SettingsError(f"ssl.mode must be one of {', '.join(SSL_MODES)}")
     focus = {**DEFAULTS["focus"], **(raw.get("focus") or {})}
     block = {**DEFAULTS["block"], **(raw.get("block") or {})}
+    allow = {**DEFAULTS["allow"], **(raw.get("allow") or {})}
     return {
         "ssl": {"mode": ssl["mode"], "hosts": _hosts(ssl["hosts"], "ssl.hosts")},
         "focus": {"enabled": bool(focus["enabled"]), "hosts": _hosts(focus["hosts"], "focus.hosts")},
         "block": {"enabled": bool(block["enabled"]), "hosts": _hosts(block["hosts"], "block.hosts")},
+        "allow": {"enabled": bool(allow["enabled"]), "hosts": _hosts(allow["hosts"], "allow.hosts")},
         "no_cache": bool(raw.get("no_cache", DEFAULTS["no_cache"])),
+        "block_cookies": bool(raw.get("block_cookies", DEFAULTS["block_cookies"])),
         "latency_ms": _number(raw.get("latency_ms", 0), "latency_ms", 0, MAX_LATENCY_MS),
         "app_timeout_s": _number(raw.get("app_timeout_s", DEFAULTS["app_timeout_s"]), "app_timeout_s",
                                  MIN_TIMEOUT_S, MAX_TIMEOUT_S),

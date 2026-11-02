@@ -1,0 +1,63 @@
+# Builds the desktop app: TamperProxy.dmg (macOS, Apple Silicon + Intel) and TamperProxy.exe (Windows).
+# Run it from the Actions tab ("Run workflow"), or push a tag like v1.0.0 to also attach the files to a release.
+# The builds are not code-signed: on first open, macOS needs right-click → Open (or Privacy & Security →
+# Open Anyway) and Windows SmartScreen needs More info → Run anyway.
+name: desktop
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements.txt
+      - run: |
+          for suite in toolkit groups_live mcp cases; do python tests/test_$suite.py; done
+
+  mac:
+    needs: test
+    strategy:
+      matrix:
+        include:
+          - { runner: macos-14, arch: arm64 }
+          - { runner: macos-13, arch: x86_64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: PYTHON=python TAMPER_BUILD_VENV="$RUNNER_TEMP/venv" bash desktop/build_mac.sh
+      - run: mv dist/TamperProxy.dmg "dist/TamperProxy-mac-${{ matrix.arch }}.dmg"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TamperProxy-mac-${{ matrix.arch }}
+          path: dist/TamperProxy-mac-${{ matrix.arch }}.dmg
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with: { files: "dist/TamperProxy-mac-${{ matrix.arch }}.dmg" }
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -r requirements-desktop.txt
+      - run: pyinstaller --noconfirm --clean --distpath dist --workpath build desktop/tamper-proxy.spec
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TamperProxy-windows
+          path: dist/TamperProxy.exe
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with: { files: dist/TamperProxy.exe }

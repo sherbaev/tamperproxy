@@ -1,0 +1,889 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>tamper-proxy — see every call, change any of them</title>
+<meta name="description" content="A free, open-source alternative to Charles Proxy for mobile developers. Mock, rewrite, redirect, slow down or pause your app's HTTP(S) calls from a browser panel, on Android and iOS.">
+<meta name="theme-color" content="#0B1120">
+<meta property="og:title" content="tamper-proxy — see every call, change any of them">
+<meta property="og:description" content="A free, open-source Charles Proxy alternative for mobile developers, built on mitmproxy.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="img/panel.png">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1024 1024'%3E%3Crect width='1024' height='1024' rx='230' fill='%230F766E'/%3E%3Cpath d='M410 600c0-150 110-250 250-250h80' stroke='%23fff' stroke-width='72' stroke-linecap='round' fill='none'/%3E%3Cpath d='M700 270l100 80-100 80' stroke='%23fff' stroke-width='72' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3Ccircle cx='410' cy='600' r='54' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script>document.documentElement.classList.add("js");</script>
+<style>
+  /* Same tokens as the panel (lib/panel.css), so the page looks like the tool. */
+  :root {
+    --bg: #0B1120; --bg-2: #0F172A; --surface: #131C2E; --surface-2: #1B2336; --raised: #222C40;
+    --line: #24304A; --line-soft: rgba(148, 163, 184, .13);
+    --text: #F8FAFC; --muted: #94A3B8; --faint: #7C8BA5;
+    --accent: #22C55E; --accent-2: #4ADE80; --on-accent: #06210F;
+    --accent-soft: rgba(34, 197, 94, .12);
+    --map: #4ADE80; --rw: #FBBF24; --dl: #38BDF8; --bp: #C084FC; --mr: #2DD4BF; --bad: #F87171;
+    --code-bg: #080D18;
+    --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    --shadow: 0 30px 80px rgba(0, 0, 0, .55);
+    --r: 14px;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 400 16px/1.65 var(--sans); -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(900px 520px at 78% -8%, rgba(34, 197, 94, .10), transparent 70%),
+      radial-gradient(700px 420px at 8% 4%, rgba(56, 189, 248, .07), transparent 70%);
+  }
+  main, header, footer { position: relative; z-index: 1; }
+  a { color: inherit; }
+  img { max-width: 100%; }
+  code, .mono { font-family: var(--mono); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .wrap { width: 100%; max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+  .i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9;
+       stroke-linecap: round; stroke-linejoin: round; }
+
+  /* ---------- Nav ---------- */
+  .nav {
+    position: sticky; top: 0; z-index: 60;
+    background: rgba(11, 17, 32, .82); backdrop-filter: blur(14px) saturate(140%);
+    border-bottom: 1px solid var(--line-soft);
+  }
+  .nav-inner { display: flex; align-items: center; gap: 30px; height: 66px; }
+  .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; font: 600 15px var(--mono);
+           letter-spacing: -.01em; }
+  .brand svg { width: 28px; height: 28px; border-radius: 8px; }
+  .nav-links { display: flex; gap: 26px; margin-left: 8px; }
+  .nav-links a { color: var(--muted); text-decoration: none; font-size: 14.5px; transition: color .16s ease; }
+  .nav-links a:hover { color: var(--text); }
+  .nav-cta { margin-left: auto; display: flex; align-items: center; gap: 10px; }
+
+  /* ---------- Buttons ---------- */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    min-height: 44px; padding: 0 18px; border-radius: 10px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--surface); color: var(--text);
+    font: 500 14.5px/1 var(--sans); text-decoration: none; white-space: nowrap;
+    transition: background .16s ease, border-color .16s ease, transform .16s ease, box-shadow .16s ease;
+  }
+  .btn:hover { background: var(--surface-2); border-color: #3A4A6B; transform: translateY(-1px); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  .btn.primary:hover { background: #2EE06A; border-color: #2EE06A; box-shadow: 0 10px 34px rgba(34, 197, 94, .28); }
+  .btn.small { min-height: 36px; padding: 0 13px; font-size: 13.5px; border-radius: 8px; }
+  .btn.ghost { background: transparent; border-color: transparent; color: var(--muted); }
+  .btn.ghost:hover { background: var(--surface); color: var(--text); }
+
+  /* ---------- Hero ---------- */
+  .hero { padding: clamp(56px, 7vw, 96px) 0 clamp(48px, 6vw, 76px); text-align: center; }
+  .hero-copy { max-width: 860px; margin: 0 auto; }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 9px; margin: 0 0 22px;
+    font: 500 12px/1 var(--mono); letter-spacing: .13em; text-transform: uppercase; color: var(--accent-2);
+  }
+  .eyebrow::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor;
+                     box-shadow: 0 0 0 4px rgba(74, 222, 128, .14); }
+  h1 { margin: 0 0 22px; font-size: clamp(2.45rem, 5.6vw, 4.35rem); line-height: 1.04;
+       letter-spacing: -.038em; font-weight: 600; text-wrap: balance; }
+  h1 .hl { color: var(--accent-2); }
+  .lead { margin: 0 auto 32px; font-size: clamp(1rem, 1.3vw, 1.16rem); line-height: 1.62;
+          color: var(--muted); max-width: 40em; text-wrap: pretty; }
+  .lead strong { color: var(--text); font-weight: 500; }
+  .cta-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 26px; justify-content: center; }
+  .install {
+    display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px;
+    padding: 9px 10px 9px 16px; border: 1px solid var(--line); border-radius: 10px;
+    background: var(--code-bg); font: 13px var(--mono); color: var(--muted); max-width: 100%;
+  }
+  .install code { color: var(--text); white-space: nowrap; }
+  .install .sep { color: var(--faint); }
+  .meta { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 18px; margin: 22px 0 0;
+          padding: 0; list-style: none; font: 12px var(--mono); color: var(--faint); }
+  .meta li { display: inline-flex; align-items: center; gap: 7px; }
+  .meta li::before { content: ""; width: 4px; height: 4px; border-radius: 50%; background: var(--line); }
+
+  /* Hero screenshot */
+  .hero-shot { position: relative; max-width: 1120px; margin: clamp(40px, 5vw, 64px) auto 0; }
+  .hero-shot::before {
+    content: ""; position: absolute; inset: 6% 4% -4% 4%; z-index: -1; border-radius: 50%;
+    background: radial-gradient(closest-side, rgba(34, 197, 94, .18), transparent);
+    filter: blur(40px);
+  }
+
+  /* Screenshot frame */
+  .shot-frame {
+    position: relative; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden;
+    background: var(--bg-2); box-shadow: var(--shadow);
+  }
+  .shot-bar { display: flex; align-items: center; gap: 8px; padding: 9px 12px;
+              border-bottom: 1px solid var(--line-soft); background: var(--surface); }
+  .shot-bar .dots { display: flex; gap: 5px; }
+  .shot-bar .dots i { width: 8px; height: 8px; border-radius: 50%; background: #33415C; }
+  .shot-bar .url { flex: 1; text-align: center; font: 11px var(--mono); color: var(--faint);
+                   background: var(--bg); border: 1px solid var(--line-soft); border-radius: 5px;
+                   padding: 3px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .shot-frame img { display: block; width: 100%; height: auto; }
+  .float-card {
+    position: absolute; left: -22px; bottom: -22px; width: 268px; text-align: left;
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px;
+    box-shadow: 0 22px 50px rgba(0, 0, 0, .5); padding: 12px 14px;
+  }
+  .float-card .fc-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 9px; }
+  .float-card .fc-path { font: 12px var(--mono); color: var(--text); }
+  .float-card .fc-row { display: flex; align-items: center; gap: 8px; font: 11.5px var(--mono); color: var(--muted); }
+  .float-card .fc-row + .fc-row { margin-top: 6px; }
+  .float-card .fc-row b { color: var(--map); font-weight: 500; }
+  .switch { width: 26px; height: 15px; border-radius: 999px; background: var(--accent); position: relative; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 2px; right: 2px; width: 11px; height: 11px;
+                   border-radius: 50%; background: #06210F; }
+
+  /* ---------- Sections ---------- */
+  section { padding: clamp(56px, 6.5vw, 88px) 0; scroll-margin-top: 66px; }
+  .sec-head { max-width: 44rem; margin-bottom: clamp(32px, 4vw, 52px); }
+  .sec-head h2, .h2 { margin: 0 0 14px; font-size: clamp(1.75rem, 3.2vw, 2.6rem); line-height: 1.12;
+                      letter-spacing: -.028em; font-weight: 600; text-wrap: balance; }
+  .sec-head p, .sub { margin: 0 0 20px; color: var(--muted); font-size: 1.02rem; }
+  .sec-head p { margin-bottom: 0; }
+
+  /* ---------- Feature grid ---------- */
+  .features {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px;
+    background: var(--line-soft); border: 1px solid var(--line-soft); border-radius: 16px; overflow: hidden;
+  }
+  .feature { background: var(--bg-2); padding: 26px 24px 28px; transition: background .18s ease; }
+  .feature:hover { background: var(--surface); }
+  .f-icon {
+    display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px;
+    margin-bottom: 16px; border: 1px solid currentColor; background: color-mix(in srgb, currentColor 12%, transparent);
+  }
+  .f-icon .i { width: 17px; height: 17px; }
+  .feature h3 { margin: 0 0 7px; font-size: 1rem; font-weight: 600; letter-spacing: -.01em; }
+  .feature p { margin: 0 0 14px; color: var(--muted); font-size: .92rem; line-height: 1.55; }
+  .f-tag { font: 11.5px var(--mono); color: var(--faint); }
+  .c-map { color: var(--map); } .c-rw { color: var(--rw); } .c-dl { color: var(--dl); }
+  .c-bp { color: var(--bp); } .c-mr { color: var(--mr); } .c-bad { color: var(--bad); }
+  .c-accent { color: var(--accent-2); }
+
+  /* ---------- Deep dives ---------- */
+  .dive { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.18fr);
+          gap: clamp(28px, 5vw, 64px); align-items: center; }
+  .dive + .dive { margin-top: clamp(56px, 7vw, 96px); }
+  .dive.flip .dive-media { order: -1; }
+  .dive h3 { margin: 0 0 12px; font-size: clamp(1.35rem, 2.2vw, 1.75rem); line-height: 1.2;
+             letter-spacing: -.02em; font-weight: 600; }
+  .dive p { margin: 0 0 18px; color: var(--muted); }
+  .bullets { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+  .bullets li { position: relative; padding-left: 24px; color: var(--muted); font-size: .95rem; }
+  .bullets li::before {
+    content: ""; position: absolute; left: 3px; top: .58em; width: 7px; height: 7px;
+    border-radius: 2px; background: var(--accent); transform: rotate(45deg);
+  }
+  .bullets strong { color: var(--text); font-weight: 500; }
+  kbd { font: 11px var(--mono); padding: 1px 5px; border: 1px solid #3A4A6B; border-bottom-width: 2px;
+        border-radius: 4px; color: var(--muted); background: var(--surface); }
+  .dive-media { position: relative; }
+  .dive-media::after {
+    content: ""; position: absolute; inset: 12% 8% -6% 8%; z-index: -1;
+    background: radial-gradient(closest-side, rgba(34, 197, 94, .16), transparent);
+    filter: blur(28px);
+  }
+  .dive-media img { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line);
+                    box-shadow: var(--shadow); }
+
+  /* ---------- QA cases demo ---------- */
+  .cases-demo { border: 1px solid var(--line); border-radius: 16px; background: var(--bg-2); overflow: hidden; }
+  .cases-head {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+    padding: 13px 18px; border-bottom: 1px solid var(--line-soft); background: var(--surface);
+    font: 12px var(--mono); color: var(--faint);
+  }
+  .cases-head .now { margin-left: auto; color: var(--accent-2); }
+  .cases-head .now b { font-weight: 500; }
+  .case-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 18px; }
+  .case-card {
+    text-align: left; cursor: pointer; padding: 14px 14px 15px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--surface); color: var(--text);
+    font: inherit; transition: border-color .16s ease, background .16s ease, transform .16s ease;
+  }
+  .case-card:hover { border-color: #3A4A6B; transform: translateY(-1px); }
+  .case-card .cc-label { display: block; font: 600 13px var(--mono); margin-bottom: 5px; }
+  .case-card .cc-sub { display: block; font-size: 12.5px; color: var(--faint); line-height: 1.45; }
+  .case-card[aria-pressed="true"] {
+    border-color: var(--accent); background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .case-card[aria-pressed="true"] .cc-label { color: var(--accent-2); }
+  .case-card[aria-pressed="true"] .cc-sub { color: var(--muted); }
+  .cases-foot { padding: 0 18px 18px; font-size: 13px; color: var(--faint); }
+
+  /* ---------- Code ---------- */
+  .code { border: 1px solid var(--line); border-radius: 12px; background: var(--code-bg); overflow: hidden; }
+  .code-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+               border-bottom: 1px solid var(--line-soft); font: 11.5px var(--mono); color: var(--faint); }
+  .code-head .copy { margin-left: auto; }
+  .code pre { margin: 0; padding: 16px 18px; overflow-x: auto; font: 12.5px/1.75 var(--mono); color: #CBD5E1; }
+  .k { color: var(--dl); } .s { color: var(--map); } .n { color: var(--rw); } .c { color: var(--faint); }
+  .p { color: #7C8BA5; }
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+           gap: clamp(28px, 5vw, 56px); align-items: center; }
+
+  /* ---------- Compare ---------- */
+  .table-wrap { border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg-2); }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  thead th {
+    text-align: left; padding: 14px 18px; background: var(--surface);
+    font: 600 11px var(--mono); letter-spacing: .11em; text-transform: uppercase; color: var(--faint);
+    border-bottom: 1px solid var(--line);
+  }
+  tbody td { padding: 13px 18px; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tbody tr:hover td { background: rgba(148, 163, 184, .035); }
+  td.what { color: var(--muted); width: 26%; }
+  td.old { color: var(--faint); width: 26%; }
+  td.new { color: var(--text); }
+  td.new .tick { color: var(--accent); margin-right: 7px; font-weight: 600; }
+  .price-row td { font-weight: 600; }
+  .price-row td.new { color: var(--accent-2); }
+
+  /* ---------- Steps ---------- */
+  .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; counter-reset: step; }
+  .steps > * { min-width: 0; }
+  .step { border: 1px solid var(--line); border-radius: 14px; background: var(--bg-2); padding: 22px 22px 24px; min-width: 0; }
+  .step::before {
+    counter-increment: step; content: "0" counter(step); display: block; margin-bottom: 12px;
+    font: 600 12px var(--mono); color: var(--accent); letter-spacing: .1em;
+  }
+  .step h3 { margin: 0 0 8px; font-size: .98rem; font-weight: 600; }
+  .step p { margin: 0 0 14px; color: var(--muted); font-size: .9rem; line-height: 1.55; }
+  .step .code pre { padding: 12px 14px; font-size: 12px; }
+
+  /* ---------- CTA band ---------- */
+  .band {
+    border: 1px solid var(--line); border-radius: 18px; padding: clamp(30px, 5vw, 52px);
+    background:
+      radial-gradient(600px 260px at 88% 0%, rgba(34, 197, 94, .16), transparent 70%),
+      var(--bg-2);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 26px;
+  }
+  .band h2 { margin: 0 0 8px; font-size: clamp(1.5rem, 2.6vw, 2.1rem); letter-spacing: -.025em; font-weight: 600; }
+  .band p { margin: 0; color: var(--muted); max-width: 34rem; }
+
+  /* ---------- Footer ---------- */
+  footer { border-top: 1px solid var(--line-soft); padding: 48px 0 56px; }
+  .foot-grid { display: grid; grid-template-columns: 1.6fr repeat(3, 1fr); gap: 32px; }
+  .foot-brand p { margin: 14px 0 0; color: var(--faint); font-size: 13.5px; max-width: 26rem; line-height: 1.6; }
+  .foot-col h4 { margin: 0 0 12px; font: 600 11px var(--mono); letter-spacing: .11em;
+                 text-transform: uppercase; color: var(--faint); }
+  .foot-col a { display: block; padding: 4px 0; color: var(--muted); text-decoration: none; font-size: 14px;
+                transition: color .16s ease; }
+  .foot-col a:hover { color: var(--text); }
+  .foot-bottom { display: flex; flex-wrap: wrap; gap: 10px 24px; margin-top: 40px; padding-top: 22px;
+                 border-top: 1px solid var(--line-soft); font-size: 12.5px; color: var(--faint); }
+  .foot-bottom .spacer { margin-left: auto; }
+
+  /* ---------- Reveal ---------- */
+  .js .reveal { opacity: 0; transform: translateY(12px); transition: opacity .5s ease, transform .5s ease; }
+  .js .reveal.in { opacity: 1; transform: none; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    .js .reveal { opacity: 1; transform: none; transition: none; }
+    .btn:hover, .case-card:hover { transform: none; }
+  }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 1024px) {
+    .float-card { display: none; }
+    .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .dive, .dive.flip { grid-template-columns: 1fr; }
+    .dive.flip .dive-media { order: 0; }
+    .split { grid-template-columns: 1fr; }
+    .case-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .foot-grid { grid-template-columns: 1fr 1fr; }
+  }
+  @media (max-width: 860px) {
+    .nav-links { display: none; }
+    .steps { grid-template-columns: 1fr; }
+    .band { flex-direction: column; align-items: flex-start; }
+  }
+  @media (max-width: 640px) {
+    .wrap { padding: 0 18px; }
+    .features { grid-template-columns: 1fr; }
+    .case-grid { grid-template-columns: 1fr; }
+    .foot-grid { grid-template-columns: 1fr; }
+    .install { font-size: 12px; }
+    .install .copy { margin-left: 0; }
+    .table-wrap { overflow-x: auto; }
+    table { min-width: 560px; }
+    .nav-cta .btn span { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+  <symbol id="i-github" viewBox="0 0 24 24"><path d="M9 19c-4.3 1.4-4.3-2.5-6-3m12 5v-3.5c0-1 .1-1.4-.5-2 2.8-.3 5.5-1.4 5.5-6a4.6 4.6 0 0 0-1.3-3.2 4.2 4.2 0 0 0-.1-3.2s-1.1-.3-3.5 1.3a12 12 0 0 0-6.2 0C6.5 2.8 5.4 3.1 5.4 3.1a4.2 4.2 0 0 0-.1 3.2A4.6 4.6 0 0 0 4 9.5c0 4.6 2.7 5.7 5.5 6-.6.6-.6 1.2-.5 2V21"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m20 6-11 11-5-5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-block" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></symbol>
+  <symbol id="i-case" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z"/><path d="m9 12 2 2 4-4"/></symbol>
+  <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 9 5-9 5-9-5 9-5Z"/><path d="m3 12 9 5 9-5"/><path d="m3 17 9 5 9-5"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 24 24"><path d="m4 17 6-6-6-6"/><path d="M12 19h8"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+</svg>
+
+<header class="nav">
+  <div class="wrap nav-inner">
+    <a class="brand" href="#top" aria-label="tamper-proxy home">
+      <svg viewBox="0 0 1024 1024" aria-hidden="true">
+        <defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#34D399"/><stop offset="1" stop-color="#0F766E"/>
+        </linearGradient></defs>
+        <rect width="1024" height="1024" rx="230" fill="url(#lg)"/>
+        <path d="M240 600h170" stroke="#ECFDF5" stroke-width="64" stroke-linecap="round" opacity=".55"/>
+        <path d="M410 600c0-150 110-250 250-250h80" stroke="#fff" stroke-width="72" stroke-linecap="round"/>
+        <path d="M700 270l100 80-100 80" stroke="#fff" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="410" cy="600" r="54" fill="#fff"/>
+      </svg>
+      tamper-proxy
+    </a>
+    <nav class="nav-links" aria-label="Sections">
+      <a href="#features">Features</a>
+      <a href="#panel">The panel</a>
+      <a href="#cases">QA cases</a>
+      <a href="#compare">vs Charles</a>
+      <a href="#start">Quick start</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn small ghost" href="https://github.com/sherbaev/tamperproxy">
+        <svg class="i" aria-hidden="true"><use href="#i-github"/></svg><span>GitHub</span>
+      </a>
+      <a class="btn small primary" href="#start">Get started</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+
+  <!-- Hero -->
+  <section class="hero">
+    <div class="wrap">
+      <div class="hero-copy">
+        <p class="eyebrow">Open source · MIT · built on mitmproxy</p>
+        <h1>See every call.<br><span class="hl">Change any of them.</span></h1>
+        <p class="lead">A free, open-source alternative to Charles Proxy for mobile developers.
+          Mock, rewrite, redirect, slow down or pause your app's HTTP(S) calls from a browser panel —
+          on <strong>Android</strong> and <strong>iOS</strong>.</p>
+        <div class="cta-row">
+          <a class="btn primary" href="#start">
+            Get started
+            <svg class="i" aria-hidden="true"><use href="#i-arrow"/></svg>
+          </a>
+          <a class="btn" href="https://github.com/sherbaev/tamperproxy">
+            <svg class="i" aria-hidden="true"><use href="#i-github"/></svg>
+            Star on GitHub
+          </a>
+        </div>
+        <div class="install">
+          <code>bash setup.sh</code>
+          <span class="sep">then</span>
+          <code>./proxy.sh</code>
+          <button class="btn small ghost copy" data-copy="bash setup.sh &amp;&amp; ./proxy.sh --profile profiles/example" aria-label="Copy install commands">
+            <svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>
+          </button>
+        </div>
+        <ul class="meta">
+          <li>macOS · Windows · Linux</li>
+          <li>Android · iOS</li>
+          <li>Python 3.10+</li>
+          <li>mitmproxy 11+</li>
+        </ul>
+      </div>
+
+      <div class="hero-shot">
+        <div class="shot-frame">
+          <div class="shot-bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="url">127.0.0.1:8082</span>
+          </div>
+          <img src="img/panel.png" width="1440" height="712"
+               alt="The tamper-proxy panel: rules on the left, live traffic on the right, each call tagged Map Local, Rewrite, Map Remote, Delay or Blocked">
+        </div>
+        <div class="float-card" aria-hidden="true">
+          <div class="fc-top">
+            <span class="fc-path">GET /posts/1</span>
+            <span class="switch"></span>
+          </div>
+          <div class="fc-row"><b>Map Local</b> · 500</div>
+          <div class="fc-row">server_error.json · +300 ms</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Features -->
+  <section id="features">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <p class="eyebrow">Features</p>
+        <h2>Everything Charles does. None of the license.</h2>
+        <p>Same ideas, same names — Map Local, Map Remote, Rewrite, Breakpoints, Throttling, SSL proxying.
+          Plus the things a file-based setup makes possible.</p>
+      </div>
+
+      <div class="features reveal">
+        <article class="feature">
+          <div class="f-icon c-map"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg></div>
+          <h3>Map Local</h3>
+          <p>Answer from a file and the backend is never called. Ready error bodies, your own mock folder, or a pasted body.</p>
+          <span class="f-tag">200 · 401 · 500 · 503</span>
+        </article>
+        <article class="feature">
+          <div class="f-icon c-mr"><svg class="i" aria-hidden="true"><use href="#i-swap"/></svg></div>
+          <h3>Map Remote</h3>
+          <p>Send the same call to another host. Path and query are kept, so staging and local backends just work.</p>
+          <span class="f-tag">→ staging.example.com</span>
+        </article>
+        <article class="feature">
+          <div class="f-icon c-rw"><svg class="i" aria-hidden="true"><use href="#i-edit"/></svg></div>
+          <h3>Rewrite</h3>
+          <p>Change the status, the body, request headers or response headers. Find → replace on any of them.</p>
+          <span class="f-tag">status · headers · body</span>
+        </article>
+        <article class="feature">
+          <div class="f-icon c-bp"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg></div>
+          <h3>Breakpoints</h3>
+          <p>Pause the request, the response, or both. Edit and continue, abort, or answer with a ready body.</p>
+          <span class="f-tag">pause on response</span>
+        </article>
+        <article class="feature">
+          <div class="f-icon c-dl"><svg class="i" aria-hidden="true"><use href="#i-clock"/></svg></div>
+          <h3>Delay &amp; throttling</h3>
+          <p>Slow one endpoint with a per-rule delay, or add latency to every call to test spinners and timeouts.</p>
+          <span class="f-tag">+3000 ms</span>
+        </article>
+        <article class="feature">
+          <div class="f-icon c-bad"><svg class="i" aria-hidden="true"><use href="#i-block"/></svg></div>
+          <h3>Block &amp; allow lists</h3>
+          <p>Block hosts with a 403, let only some hosts through, or strip cookies from every request and response.</p>
+          <span class="f-tag">403 · no cookies</span>
+        </article>
+        <article class="feature">
+          <div class="f-icon c-accent"><svg class="i" aria-hidden="true"><use href="#i-case"/></svg></div>
+          <h3>QA cases</h3>
+          <p>A case number with one scenario per state. One click switches every tamper the app needs.</p>
+          <span class="f-tag">TC-2481 · 30%</span>
+        </article>
+        <article class="feature">
+          <div class="f-icon c-accent"><svg class="i" aria-hidden="true"><use href="#i-list"/></svg></div>
+          <h3>Endpoints</h3>
+          <p>Your API at a glance: every endpoint and base URL, with your mocks listed for each one.</p>
+          <span class="f-tag">GET /posts/{id}</span>
+        </article>
+        <article class="feature">
+          <div class="f-icon c-accent"><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg></div>
+          <h3>AI assistants</h3>
+          <p>An MCP server and a skill let Claude or Copilot read traffic, repeat a call and write rules — live in the panel.</p>
+          <span class="f-tag">MCP · SKILL.md</span>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- Panel deep dives -->
+  <section id="panel">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <p class="eyebrow">The panel</p>
+        <h2>One window, laid out like Proxyman.</h2>
+        <p>A toolbar, a sidebar, the traffic table with content-type filters, and the inspector below or beside it.
+          Arrow keys move through requests; double-click one to mock it.</p>
+      </div>
+
+      <div class="dive reveal">
+        <div>
+          <h3>Answer from a file, not the backend.</h3>
+          <p>Pick an endpoint or type a regex — the editor shows which recent calls it matches. First match wins.</p>
+          <ul class="bullets">
+            <li><strong>15 ready bodies</strong>, from 200 and 204 to 401, 404, 429, 500 and 503.</li>
+            <li><strong>Your mock folder</strong>, searchable by name, or a body pasted straight in.</li>
+            <li><strong>Status code and delay</strong> per rule, so one endpoint can be slow and broken.</li>
+            <li><strong>Save response as mock</strong> from any captured call.</li>
+          </ul>
+        </div>
+        <div class="dive-media">
+          <img src="img/editor-map-local.png" width="1440" height="900" loading="lazy"
+               alt="Rule editor with Map Local selected, showing the matched recent calls and the mock file picker">
+        </div>
+      </div>
+
+      <div class="dive flip reveal">
+        <div>
+          <h3>Pause a call and edit it live.</h3>
+          <p>A breakpoint holds the request or the response until you decide what happens next.</p>
+          <ul class="bullets">
+            <li><strong>Edit and continue</strong> with <kbd>Ctrl</kbd> + <kbd>Enter</kbd>, or abort the call.</li>
+            <li><strong>Answer with a ready body</strong> instead of waiting for the backend.</li>
+            <li><strong>A countdown</strong> shows how long your app has before it gives up.</li>
+            <li><strong>No header injection</strong> — breakpoint edits are validated.</li>
+          </ul>
+        </div>
+        <div class="dive-media">
+          <img src="img/breakpoint.png" width="1440" height="900" loading="lazy"
+               alt="A response paused at a breakpoint, with the status code, headers and body editable and a countdown to continue">
+        </div>
+      </div>
+
+      <div class="dive reveal">
+        <div>
+          <h3>Your API at a glance.</h3>
+          <p>Point the profile at your endpoint list and base URLs; the panel turns them into a working map of the app.</p>
+          <ul class="bullets">
+            <li><strong>Every endpoint</strong>, grouped by API, with each environment's base URL.</li>
+            <li><strong>One click</strong> to mock or rewrite any endpoint from the list.</li>
+            <li><strong>Your mocks per endpoint</strong>, so nobody hunts through folders.</li>
+            <li><strong>Focus</strong> on a host with <strong>◎</strong> to hide the noise.</li>
+          </ul>
+        </div>
+        <div class="dive-media">
+          <img src="img/endpoints.png" width="1440" height="900" loading="lazy"
+               alt="The Endpoints tab listing every endpoint of the app with its base URL and mocks">
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- QA cases -->
+  <section id="cases">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <p class="eyebrow">QA cases</p>
+        <h2>Switch the app between test states in one click.</h2>
+        <p>A case is the case number from your test plan. Inside it, each scenario is one state to check and holds
+          the tampers that produce it. Only one scenario of all cases is on at a time, so states never fight over
+          the same call.</p>
+      </div>
+
+      <div class="cases-demo reveal">
+        <div class="cases-head">
+          <span>QA Cases</span>
+          <span class="now">Now testing <b id="nowTesting">TC-2481 · 30%</b></span>
+        </div>
+        <div class="case-grid" role="group" aria-label="Example scenarios for case TC-2481">
+          <button class="case-card" type="button" aria-pressed="false" data-state="0%">
+            <span class="cc-label">0%</span>
+            <span class="cc-sub">Progress bar at zero</span>
+          </button>
+          <button class="case-card" type="button" aria-pressed="true" data-state="30%">
+            <span class="cc-label">30%</span>
+            <span class="cc-sub">Upload in progress</span>
+          </button>
+          <button class="case-card" type="button" aria-pressed="false" data-state="Empty list">
+            <span class="cc-label">Empty list</span>
+            <span class="cc-sub">No items yet</span>
+          </button>
+          <button class="case-card" type="button" aria-pressed="false" data-state="Server error">
+            <span class="cc-label">Server error</span>
+            <span class="cc-sub">500 from the API</span>
+          </button>
+        </div>
+        <p class="cases-foot">Try it — the header follows the scenario, exactly like the panel. Cases live in
+          <code>rules.json</code>, so they can be shared as one file.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Files -->
+  <section id="files">
+    <div class="wrap split">
+      <div class="reveal">
+        <p class="eyebrow">Files, not clicks</p>
+        <h2 class="h2">
+          Your setup is a file, not a click path.</h2>
+        <p class="sub">Everything you set up is plain JSON: easy to read, share with
+          your team, or keep next to a ticket. Change it from the panel, by hand, or from a script — the proxy picks
+          it up on the next call and the panel shows it within seconds.</p>
+        <ul class="bullets">
+          <li><strong>Share a mock</strong> by sending one file, not a screenshot of a dialog.</li>
+          <li><strong>Two people saving at once</strong> never overwrite each other.</li>
+          <li><strong>Profiles</strong> keep one folder per app: endpoints, mocks, rules, settings.</li>
+          <li><strong>Import / export</strong> every rule, group, QA case and setting in one file.</li>
+        </ul>
+      </div>
+      <div class="code reveal">
+        <div class="code-head">
+          <span>profiles/my-app/rules.json</span>
+          <button class="btn small ghost copy" data-copy='{"note":"server error","url_regex":"/api/orders(\\?|$)","methods":["GET"],"action":"map_local","local_file":"responses/500_server_error.json","status_code":500}' aria-label="Copy the example rule">
+            <svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>
+          </button>
+        </div>
+<pre><span class="p">{</span>
+  <span class="k">"note"</span><span class="p">:</span> <span class="s">"server error"</span><span class="p">,</span>
+  <span class="k">"url_regex"</span><span class="p">:</span> <span class="s">"/api/orders(\\?|$)"</span><span class="p">,</span>
+  <span class="k">"methods"</span><span class="p">:</span> <span class="p">[</span><span class="s">"GET"</span><span class="p">],</span>
+  <span class="k">"action"</span><span class="p">:</span> <span class="s">"map_local"</span><span class="p">,</span>
+  <span class="k">"local_file"</span><span class="p">:</span> <span class="s">"responses/500_server_error.json"</span><span class="p">,</span>
+  <span class="k">"status_code"</span><span class="p">:</span> <span class="n">500</span>
+<span class="p">}</span></pre>
+      </div>
+    </div>
+  </section>
+
+  <!-- AI -->
+  <section id="ai">
+    <div class="wrap split">
+      <div class="code reveal">
+        <div class="code-head">
+          <span>terminal</span>
+          <button class="btn small ghost copy" data-copy="claude mcp add tamper-proxy -- python3 /path/to/tamper-proxy/lib/mcp_server.py" aria-label="Copy the MCP install command">
+            <svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>
+          </button>
+        </div>
+<pre><span class="c"># connect the running proxy to your assistant</span>
+<span class="p">$</span> claude mcp add tamper-proxy -- \
+    python3 /path/to/tamper-proxy/lib/mcp_server.py
+
+<span class="c"># then, in the chat:</span>
+<span class="p">›</span> find the failing request, explain it,
+  and repeat it with a fix</pre>
+      </div>
+      <div class="reveal">
+        <p class="eyebrow">AI assistants</p>
+        <h2 class="h2">
+          Drive it from your assistant.</h2>
+        <p class="sub">The MCP server lets an assistant read captured traffic, find
+          the failing request, repeat it with a fix, create cases and switch scenarios. Every change appears live in
+          the panel, labelled <em>Agent</em>.</p>
+        <ul class="bullets">
+          <li><strong>Tools:</strong> <code>status</code>, <code>list_traffic</code>, <code>get_request</code>,
+            <code>repeat_request</code>, <code>activate_scenario</code>, <code>add_rule</code> and more.</li>
+          <li><strong>Secrets stay out:</strong> auth and cookie headers are hidden and body secrets are scrubbed.</li>
+          <li><strong>SKILL.md</strong> teaches Claude Code and, through <strong>AGENTS.md</strong>, Copilot and Cursor.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Compare -->
+  <section id="compare">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <p class="eyebrow">Coming from Charles</p>
+        <h2>Same ideas, same names.</h2>
+        <p>If you know Charles, you already know the panel. Here is where the two differ.</p>
+      </div>
+
+      <div class="table-wrap reveal">
+        <table>
+          <thead>
+            <tr><th scope="col">What you need</th><th scope="col">Charles</th><th scope="col">tamper-proxy</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="what">Answer from a local file</td><td class="old">Map Local</td><td class="new"><span class="tick">✓</span>Map Local: ready bodies, your mock files, or a pasted body</td></tr>
+            <tr><td class="what">Send a call to another host</td><td class="old">Map Remote</td><td class="new"><span class="tick">✓</span>Map Remote: path and query kept</td></tr>
+            <tr><td class="what">Change headers, status, body</td><td class="old">Rewrite</td><td class="new"><span class="tick">✓</span>Rewrite: request headers, response headers, status, find → replace</td></tr>
+            <tr><td class="what">Pause and edit a call live</td><td class="old">Breakpoints</td><td class="new"><span class="tick">✓</span>Breakpoint: edit and continue, abort, or answer with a ready body</td></tr>
+            <tr><td class="what">Slow network</td><td class="old">Throttling</td><td class="new"><span class="tick">✓</span>Per-rule delay + extra latency on every call</td></tr>
+            <tr><td class="what">Which HTTPS hosts to decrypt</td><td class="old">SSL Proxying</td><td class="new"><span class="tick">✓</span>Settings: all / only these / all except these</td></tr>
+            <tr><td class="what">Show only some hosts</td><td class="old">Focus</td><td class="new"><span class="tick">✓</span>◎ on any request in the traffic list</td></tr>
+            <tr><td class="what">Block hosts, drop cookies</td><td class="old">Block List · Block Cookies</td><td class="new"><span class="tick">✓</span>Block list, allow list, block cookies</td></tr>
+            <tr><td class="what">Switch the app between test states</td><td class="old">—</td><td class="new"><span class="tick">✓</span>QA cases: one scenario per state, one click</td></tr>
+            <tr><td class="what">Works with AI assistants</td><td class="old">—</td><td class="new"><span class="tick">✓</span>MCP server + SKILL.md, changes show up live</td></tr>
+            <tr><td class="what">Desktop app</td><td class="old">yes</td><td class="new"><span class="tick">✓</span>.dmg (macOS) and .exe (Windows), built by GitHub Actions</td></tr>
+            <tr class="price-row"><td class="what">Price</td><td class="old">paid license</td><td class="new">free, MIT</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quick start -->
+  <section id="start">
+    <div class="wrap">
+      <div class="sec-head reveal">
+        <p class="eyebrow">Quick start</p>
+        <h2>Running in three commands.</h2>
+        <p>The example profile mocks a public demo API, so you can try every feature before pointing it at your own app.</p>
+      </div>
+
+      <div class="steps reveal">
+        <div class="step">
+          <h3>Clone and set up</h3>
+          <p>One script creates a private Python venv with mitmproxy inside it.</p>
+          <div class="code"><pre><span class="p">$</span> git clone https://github.com/sherbaev/tamperproxy
+<span class="p">$</span> cd tamperproxy
+<span class="p">$</span> bash setup.sh</pre></div>
+        </div>
+        <div class="step">
+          <h3>Start the proxy</h3>
+          <p>The panel opens in your browser; the terminal prints the address for your phone.</p>
+          <div class="code"><pre><span class="p">$</span> ./proxy.sh --profile profiles/example
+
+Tamper panel   →  http://127.0.0.1:8082
+Device proxy   :  192.168.1.20:8080</pre></div>
+        </div>
+        <div class="step">
+          <h3>Point a device at it</h3>
+          <p>Set the proxy in Wi-Fi settings, then install the certificate from <code>http://mitm.it</code>.</p>
+          <div class="code"><pre><span class="c"># Android, over adb</span>
+<span class="p">$</span> ./proxy.sh --adb
+
+<span class="c"># iOS Simulator</span>
+<span class="p">$</span> ./proxy.sh cert-ios-sim
+<span class="p">$</span> ./proxy.sh --system-proxy</pre></div>
+        </div>
+      </div>
+
+      <div class="band reveal" style="margin-top:clamp(40px,5vw,64px)">
+        <div>
+          <h2>Free, MIT, and yours to run.</h2>
+          <p>No license, no account, no cloud. The panel listens on 127.0.0.1 only, and the proxy port is
+            there for your devices.</p>
+        </div>
+        <div class="cta-row" style="margin:0">
+          <a class="btn primary" href="https://github.com/sherbaev/tamperproxy">
+            <svg class="i" aria-hidden="true"><use href="#i-github"/></svg>
+            View on GitHub
+          </a>
+          <a class="btn" href="https://github.com/sherbaev/tamperproxy/releases">
+            <svg class="i" aria-hidden="true"><use href="#i-download"/></svg>
+            Download the app
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="#top">
+          <svg viewBox="0 0 1024 1024" aria-hidden="true">
+            <rect width="1024" height="1024" rx="230" fill="#0F766E"/>
+            <path d="M240 600h170" stroke="#ECFDF5" stroke-width="64" stroke-linecap="round" opacity=".55"/>
+            <path d="M410 600c0-150 110-250 250-250h80" stroke="#fff" stroke-width="72" stroke-linecap="round"/>
+            <path d="M700 270l100 80-100 80" stroke="#fff" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="410" cy="600" r="54" fill="#fff"/>
+          </svg>
+          tamper-proxy
+        </a>
+        <p>A free, open-source Charles Proxy alternative for mobile developers, built on mitmproxy.
+          Runs on macOS, Windows and Linux.</p>
+      </div>
+      <div class="foot-col">
+        <h4>Product</h4>
+        <a href="#features">Features</a>
+        <a href="#panel">The panel</a>
+        <a href="#cases">QA cases</a>
+        <a href="#compare">vs Charles</a>
+      </div>
+      <div class="foot-col">
+        <h4>Docs</h4>
+        <a href="https://github.com/sherbaev/tamperproxy#readme">README</a>
+        <a href="https://github.com/sherbaev/tamperproxy/blob/main/SKILL.md">SKILL.md</a>
+        <a href="presentation.html">Slides</a>
+        <a href="https://github.com/sherbaev/tamperproxy/blob/main/AGENTS.md">AGENTS.md</a>
+      </div>
+      <div class="foot-col">
+        <h4>Project</h4>
+        <a href="https://github.com/sherbaev/tamperproxy">GitHub</a>
+        <a href="https://github.com/sherbaev/tamperproxy/releases">Releases</a>
+        <a href="https://github.com/sherbaev/tamperproxy/blob/main/LICENSE">License (MIT)</a>
+        <a href="https://github.com/sherbaev/tamperproxy/issues">Issues</a>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>MIT licensed. Built on <a href="https://mitmproxy.org" style="color:var(--muted)">mitmproxy</a>.</span>
+      <span class="spacer">Charles is a trademark of XK72 Ltd. tamper-proxy is an independent project, not affiliated with or endorsed by it.</span>
+    </div>
+  </div>
+</footer>
+
+<script>
+  (function () {
+    // Copy buttons
+    document.querySelectorAll("[data-copy]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        var text = btn.getAttribute("data-copy");
+        var done = function () {
+          var old = btn.innerHTML;
+          btn.innerHTML = '<svg class="i" aria-hidden="true"><use href="#i-check"/></svg>';
+          btn.setAttribute("aria-label", "Copied");
+          setTimeout(function () { btn.innerHTML = old; btn.setAttribute("aria-label", "Copy"); }, 1400);
+        };
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(done, function () {});
+        } else {
+          var ta = document.createElement("textarea");
+          ta.value = text; ta.setAttribute("readonly", "");
+          ta.style.position = "fixed"; ta.style.opacity = "0";
+          document.body.appendChild(ta); ta.select();
+          try { document.execCommand("copy"); done(); } catch (e) {}
+          document.body.removeChild(ta);
+        }
+      });
+    });
+
+    // Scenario demo
+    var now = document.getElementById("nowTesting");
+    var cards = document.querySelectorAll(".case-card");
+    cards.forEach(function (card) {
+      card.addEventListener("click", function () {
+        cards.forEach(function (c) { c.setAttribute("aria-pressed", String(c === card)); });
+        if (now) now.textContent = "TC-2481 · " + card.getAttribute("data-state");
+      });
+    });
+
+    // Scroll reveal: anything at or above the viewport bottom is shown, so anchor
+    // jumps and restored scroll positions never leave a section invisible.
+    var items = [].slice.call(document.querySelectorAll(".reveal"));
+    var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduce) {
+      items.forEach(function (el) { el.classList.add("in"); });
+      return;
+    }
+    var pending = items.slice();
+    var ticking = false;
+    function reveal() {
+      ticking = false;
+      var limit = window.innerHeight * 0.92;
+      pending = pending.filter(function (el) {
+        if (el.getBoundingClientRect().top < limit) { el.classList.add("in"); return false; }
+        return true;
+      });
+      if (!pending.length) window.removeEventListener("scroll", onScroll);
+    }
+    function onScroll() {
+      if (!ticking) { ticking = true; requestAnimationFrame(reveal); }
+    }
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onScroll, { passive: true });
+    window.addEventListener("hashchange", onScroll);
+    reveal();
+  })();
+</script>
+</body>
+</html>

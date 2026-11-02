@@ -594,19 +594,29 @@ class _FakeAddon:
         self.recent = []
         self.details = {}
         from breakpoints import Breakpoints
+        from events import EventHub
         self.breakpoints = Breakpoints()
+        self.events = EventHub()
         self.settings = settings.validate({})
+        self.replayed = []
 
-    def update_settings(self, raw):
+    def update_settings(self, raw, source="panel"):
         self.settings = settings.validate(raw)
         return self.settings
 
     def current_settings(self):
         return self.settings
 
-    def reload(self):
+    def reload(self, source="file"):
         self.rules = rules.compile_rules(rules.read_raw(self.rules_file), self.base_dir)
+        self.events.publish("config", source=source)
         return None
+
+    def replay(self, flow_id, edits=None):
+        if flow_id not in self.details:
+            raise KeyError("request no longer in memory")
+        self.replayed.append((flow_id, edits))
+        return "new" + flow_id
 
 
 def _free_port():
@@ -640,7 +650,7 @@ def test_panel_api_needs_the_page_token_and_a_local_host():
             assert _call(port, "GET", "/api/state")[0] == 403
             assert _call(port, "GET", "/api/state", headers={"X-Panel-Token": token, "Host": "evil.example"})[0] == 403
             assert _call(port, "GET", "/api/state", headers={"X-Panel-Token": token})[0] == 200
-            for asset in ("/panel.js", "/panel.css", "/panel-rules.js", "/panel-traffic.js",
+            for asset in ("/panel.js", "/panel.css", "/panel-rules.js", "/panel-groups.js", "/panel-cases.js", "/panel-live.js", "/panel-traffic.js",
                           "/panel-endpoints.js", "/panel-pause.js", "/panel-settings.js"):
                 assert _call(port, "GET", asset)[0] == 200, asset
             assert _call(port, "POST", "/api/paused/abcdef1234", {"action": "continue"},

@@ -3,7 +3,7 @@
 Loaded via `mitmdump -s tamper_addon.py` (proxy.sh, harness.py) or `mitmweb -s …`.
 mitmproxy owns the CLI, so configuration comes from environment variables:
 
-    TAMPER_MAPPINGS_FILE  rules JSON array (format: see rules.py). Required.
+    TAMPER_MAPPINGS_FILE  rules JSON: array, or {"groups": [...], "rules": [...]} (see rules.py). Required.
     TAMPER_SERVED_LOG     JSONL, one record per mocked/rewritten response. Required.
     TAMPER_UNMATCHED_LOG  JSONL, one record per request no rule touched. Optional.
     TAMPER_BASE_DIR       base folder for relative local_file paths (default: rules file folder).
@@ -22,16 +22,27 @@ import logging
 import os
 import sys
 import time
+import types
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit, urlunsplit
 
 from mitmproxy import ctx, http
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+# mitmproxy re-runs this script when it changes, but helper modules would stay cached from the first
+# load: on a reload, drop them so new addon code never runs against old helpers.
+HELPER_MODULES = ("breakpoints", "events", "groups", "panel", "panel_data", "rules", "settings", "snapshot")
+LOADED_MARK = "_tamper_addon_loaded"
+if LOADED_MARK in sys.modules:
+    for _name in HELPER_MODULES:
+        sys.modules.pop(_name, None)
+sys.modules[LOADED_MARK] = types.ModuleType(LOADED_MARK)
+import groups as groups_lib  # noqa: E402
 import rules as rules_lib  # noqa: E402
 import settings as settings_lib  # noqa: E402
 import snapshot  # noqa: E402
 from breakpoints import Breakpoints  # noqa: E402
+from events import EventHub  # noqa: E402
 
 MISSING_FILE_STATUS = 502
 BLOCKED_STATUS = 403
@@ -75,6 +86,31 @@ def _apply_edit(message, edit):
         message.text = edit["body"]
 
 
+def _duration_ms(flow):
+    """Request start to response end, or None while there is no full response."""
+    start = flow.request.timestamp_start
+    end = flow.response.timestamp_end if flow.response else None
+    return round((end - start) * 1000) if start and end else None
+
+
+def not_allowed(settings, host):
+    """True when the Allow list is on, has hosts, and this host is not one of them."""
+    allow = settings["allow"]
+    return allow["enabled"] and bool(allow["hosts"]) and not settings_lib.matches_any(allow["hosts"], host)
+
+
+def _apply_replay_edits(request, edits):
+    """Method, URL, headers ([[name, value], ...]) and body of a repeated request, each optional."""
+    if edits.get("method"):
+        request.method = edits["method"]
+    if edits.get("url"):
+        request.url = edits["url"]
+    if "headers" in edits:
+        request.headers = http.Headers([(str(k).encode(), str(v).encode()) for k, v in edits["headers"]])
+    if edits.get("body") is not None:
+        request.text = edits["body"]
+
+
 def _set_headers(headers, changes):
     """Set or (value None) remove headers on mitmproxy's header object; repeated headers survive."""
     for name, value in changes.items():
@@ -93,8 +129,10 @@ class TamperAddon:
         self.rules_file = Path(_required_env("TAMPER_MAPPINGS_FILE"))
         self.base_dir = Path(os.environ.get("TAMPER_BASE_DIR") or self.rules_file.parent)
         # Startup fails loudly: silently serving no mocks would look like a passing run.
-        self.rules = rules_lib.compile_rules(rules_lib.read_raw(self.rules_file), self.base_dir)
+        self.config = rules_lib.read_config(self.rules_file)
+        self.rules = rules_lib.compile_rules(self.config, self.base_dir)
         self.loaded_mtime = _mtime(self.rules_file)
+        self.events = EventHub()
         self.served_log = Path(_required_env("TAMPER_SERVED_LOG"))
         self.served_log.write_text("", encoding="utf-8")
         unmatched = os.environ.get("TAMPER_UNMATCHED_LOG")
@@ -103,6 +141,8 @@ class TamperAddon:
             self.unmatched_log.write_text("", encoding="utf-8")
         self.recent = collections.deque(maxlen=RECENT_LIMIT)
         self.details = collections.OrderedDict()
+        self.flows = collections.OrderedDict()  # finished flows, kept for Repeat
+        self.seq = 0  # request number shown in the panel's # column
         self.breakpoints = Breakpoints()
         self.panel_server = None
         self.loop = None
@@ -127,7 +167,7 @@ class TamperAddon:
             return
         import panel  # noqa: WPS433 - only needed in interactive mode
         try:
-            self.panel_server = panel.start(self, int(panel_port))
+            self.panel_server = panel.start(self, int(panel_port), runtime_path=panel.runtime_file())
         except OSError as exc:
             # A warning, not an error: mitmproxy exits on any error logged during startup.
             logging.warning("tamper panel NOT started on 127.0.0.1:%s (%s); the proxy keeps running. "
@@ -139,12 +179,13 @@ class TamperAddon:
             self.panel_server.server_close()
             self.panel_server = None
 
-    def update_settings(self, raw):
+    def update_settings(self, raw, source="panel"):
         """Validate, save and apply new settings (called from the panel thread). Raises SettingsError."""
         clean = settings_lib.validate(raw)
         settings_lib.save(self.settings_file, clean)
         self.settings_mtime = _mtime(self.settings_file)
         self._use_settings(clean)
+        self.events.publish("settings", source=source)
         return clean
 
     def current_settings(self):
@@ -167,6 +208,7 @@ class TamperAddon:
             logging.warning("tamper settings NOT reloaded, keeping previous ones: %s", exc)
             return
         self._use_settings(clean)
+        self.events.publish("settings", source="file")
         logging.info("tamper settings reloaded")
 
     def _apply_mitm_options(self):
@@ -177,16 +219,47 @@ class TamperAddon:
         except (AttributeError, KeyError) as exc:  # no mitmproxy context (unit tests)
             logging.debug("mitm host options not applied: %s", exc)
 
-    def reload(self):
-        """Re-read the rules file. Returns None on success, the error message otherwise."""
+    def reload(self, source="file"):
+        """Re-read the rules file. Returns None on success, the error message otherwise.
+
+        `source` (panel, agent, file) travels with the change event, so the panel can say who changed what.
+        """
         self.loaded_mtime = _mtime(self.rules_file)
         try:
-            self.rules = rules_lib.compile_rules(rules_lib.read_raw(self.rules_file), self.base_dir)
+            config = rules_lib.read_config(self.rules_file)
+            compiled = rules_lib.compile_rules(config, self.base_dir)
         except (rules_lib.RuleError, ValueError) as exc:
             logging.warning("tamper rules NOT reloaded, keeping previous ones: %s", exc)
+            self.events.publish("config", source=source, error=str(exc))
             return str(exc)
+        previous, self.config, self.rules = self.config, config, compiled
+        self.events.publish("config", source=source,
+                            summary=groups_lib.summary_text(groups_lib.describe_change(previous, config)),
+                            changed=groups_lib.changed_ids(previous, config))
         logging.info("tamper rules reloaded: %d active", len(self.rules))
         return None
+
+    def poll_files(self):
+        """Pick up rules/settings files edited outside the panel (the panel's watcher calls this)."""
+        self._reload_if_changed()
+
+    def replay(self, flow_id, edits=None):
+        """Send a recent request again (optionally changed); returns the new flow's id. Raises KeyError."""
+        original = self.flows.get(flow_id)
+        if original is None:
+            raise KeyError("request no longer in memory")
+        flow = original.copy()
+        flow.metadata = {"tamper_replay_of": flow_id}
+        flow.request.timestamp_start = time.time()
+        _apply_replay_edits(flow.request, edits or {})
+
+        def start():
+            ctx.master.commands.call("replay.client", [flow])
+        if self.loop is not None:
+            self.loop.call_soon_threadsafe(start)
+        else:
+            start()
+        return flow.id
 
     def _reload_if_changed(self):
         if _mtime(self.rules_file) != self.loaded_mtime:
@@ -210,8 +283,10 @@ class TamperAddon:
         })
 
     def _record_recent(self, flow):
+        self.seq += 1
         self.recent.append({
             "id": flow.id,
+            "seq": self.seq,
             "ts": time.time(),
             "method": flow.request.method,
             # Traffic lists the URL the app called, also when Map Remote sent it elsewhere.
@@ -222,11 +297,19 @@ class TamperAddon:
             "paused": bool(flow.metadata.get("tamper_paused")),
             "remote": flow.metadata.get("tamper_remote"),
             "aborted": bool(flow.metadata.get("tamper_aborted")),
+            "replay_of": flow.metadata.get("tamper_replay_of"),
+            # Content type and request size, for the panel's type filters (JSON, XML…) and columns.
+            "ctype": (flow.response.headers.get("content-type", "") if flow.response else "").split(";")[0].strip(),
+            "duration_ms": _duration_ms(flow),
         })
         self.details[flow.id] = {"request": snapshot.request(flow, DETAIL_MAX_BODY),
                                  "response": snapshot.response(flow, DETAIL_MAX_BODY)}
+        self.flows[flow.id] = flow
         while len(self.details) > RECENT_LIMIT:
             self.details.popitem(last=False)
+        while len(self.flows) > RECENT_LIMIT:
+            self.flows.popitem(last=False)
+        self.events.publish("traffic", id=flow.id)
 
     def _serve_local(self, flow, rule):
         record = {
@@ -262,7 +345,9 @@ class TamperAddon:
         flow.metadata["tamper_paused"] = True
         flow.metadata.setdefault("tamper_rule", rule["id"])
         flow.metadata.setdefault("tamper_action", "breakpoint")
+        self.events.publish("paused", phase=phase)
         decision = await self.breakpoints.pause(phase, rule["id"], taken)
+        self.events.publish("paused", phase=phase)
         action = decision.get("action", "continue")
         if action == "abort":
             flow.metadata["tamper_aborted"] = True
@@ -288,9 +373,9 @@ class TamperAddon:
         flow.response = http.Response.make(status, (body or "").encode("utf-8"),
                                            {"Content-Type": decision.get("content_type") or "application/json"})
 
-    def _block(self, flow):
+    def _block(self, flow, reason="blocked by tamper-proxy"):
         flow.metadata["tamper_action"] = "blocked"
-        flow.response = http.Response.make(BLOCKED_STATUS, b'{"error": "blocked by tamper-proxy"}',
+        flow.response = http.Response.make(BLOCKED_STATUS, json.dumps({"error": reason}).encode("utf-8"),
                                            {"Content-Type": "application/json"})
 
     def _map_remote(self, flow, rule):
@@ -313,6 +398,11 @@ class TamperAddon:
         if settings["block"]["enabled"] and settings_lib.matches_any(settings["block"]["hosts"], flow.request.pretty_host):
             self._block(flow)
             return
+        if not_allowed(settings, flow.request.pretty_host):
+            self._block(flow, reason="not on the allow list")
+            return
+        if settings["block_cookies"]:
+            flow.request.headers.pop("cookie", None)
         if settings["no_cache"]:
             for name in REQUEST_CACHE_HEADERS:
                 flow.request.headers.pop(name, None)
@@ -352,6 +442,8 @@ class TamperAddon:
     async def response(self, flow: http.HTTPFlow) -> None:
         url = flow.request.pretty_url
         method = flow.request.method.upper()
+        if self.settings["block_cookies"] and flow.response is not None:
+            flow.response.headers.pop("set-cookie", None)
         if self.settings["no_cache"] and flow.response is not None:
             for name in RESPONSE_CACHE_HEADERS:
                 flow.response.headers.pop(name, None)
