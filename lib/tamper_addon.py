@@ -261,6 +261,11 @@ class TamperAddon:
             start()
         return flow.id
 
+    def _find_rule(self, url, method, actions, phase=None):
+        """First matching rule among the tools that are switched on."""
+        active = [action for action in actions if action not in self.settings["tools_off"]]
+        return rules_lib.find_rule(self.rules, url, method, active, phase)
+
     def _reload_if_changed(self):
         if _mtime(self.rules_file) != self.loaded_mtime:
             self.reload()
@@ -301,9 +306,13 @@ class TamperAddon:
             # Content type and request size, for the panel's type filters (JSON, XML…) and columns.
             "ctype": (flow.response.headers.get("content-type", "") if flow.response else "").split(";")[0].strip(),
             "duration_ms": _duration_ms(flow),
+            # Body bytes as sent (Charles' Size column).
+            "size": snapshot.raw_size(flow.response),
+            "req_size": snapshot.raw_size(flow.request),
         })
         self.details[flow.id] = {"request": snapshot.request(flow, DETAIL_MAX_BODY),
-                                 "response": snapshot.response(flow, DETAIL_MAX_BODY)}
+                                 "response": snapshot.response(flow, DETAIL_MAX_BODY),
+                                 "overview": snapshot.overview(flow)}
         self.flows[flow.id] = flow
         while len(self.details) > RECENT_LIMIT:
             self.details.popitem(last=False)
@@ -409,8 +418,8 @@ class TamperAddon:
         url = flow.request.pretty_url
         method = flow.request.method.upper()
 
-        mock = rules_lib.find_rule(self.rules, url, method, MOCK_ACTIONS)
-        rule = mock or rules_lib.find_rule(self.rules, url, method, DELAY_ACTIONS)
+        mock = self._find_rule(url, method, MOCK_ACTIONS)
+        rule = mock or self._find_rule(url, method, DELAY_ACTIONS)
         if rule and rule["delay_ms"]:
             await asyncio.sleep(rule["delay_ms"] / 1000)
         if mock:
@@ -422,12 +431,12 @@ class TamperAddon:
             flow.metadata["tamper_rule"] = rule["id"]
             flow.metadata["tamper_regex"] = rule["url_regex"]
             flow.metadata["tamper_action"] = "delay"
-        rewrite = rules_lib.find_rule(self.rules, url, method, REWRITE_ACTIONS)
+        rewrite = self._find_rule(url, method, REWRITE_ACTIONS)
         if rewrite and rewrite["rewrite"]["request_headers"]:
             _set_headers(flow.request.headers, rewrite["rewrite"]["request_headers"])
             flow.metadata["tamper_rule"] = rewrite["id"]
             flow.metadata["tamper_action"] = "rewrite"
-        remote = rules_lib.find_rule(self.rules, url, method, REMOTE_ACTIONS)
+        remote = self._find_rule(url, method, REMOTE_ACTIONS)
         if remote:
             if remote["delay_ms"]:
                 await asyncio.sleep(remote["delay_ms"] / 1000)
@@ -435,7 +444,7 @@ class TamperAddon:
             flow.metadata["tamper_regex"] = remote["url_regex"]
             flow.metadata["tamper_action"] = "map_remote"
             self._map_remote(flow, remote)
-        pause = rules_lib.find_rule(self.rules, url, method, BREAKPOINT_ACTIONS, phase="request")
+        pause = self._find_rule(url, method, BREAKPOINT_ACTIONS, phase="request")
         if pause and not await self._break(flow, pause, "request"):
             self._record_recent(flow)  # killed: the response hook will not run
 
@@ -454,10 +463,10 @@ class TamperAddon:
             return
         # Also called for responses set in request() (map_local): those are never rewritten.
         if flow.metadata.get("tamper_action") != "map_local":
-            rule = rules_lib.find_rule(self.rules, url, method, REWRITE_ACTIONS)
+            rule = self._find_rule(url, method, REWRITE_ACTIONS)
             if rule:
                 await self._rewrite(flow, rule)
-        pause = rules_lib.find_rule(self.rules, url, method, BREAKPOINT_ACTIONS, phase="response")
+        pause = self._find_rule(url, method, BREAKPOINT_ACTIONS, phase="response")
         if pause:
             await self._break(flow, pause, "response")
         action = flow.metadata.get("tamper_action")

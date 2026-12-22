@@ -32,7 +32,8 @@ import rules as rules_lib
 import settings as settings_lib
 
 LIB_DIR = Path(__file__).resolve().parent
-PAGE = LIB_DIR / "panel.html"
+# One page per design (settings.json "design", or ?design= for one window); both share the API and most scripts.
+PAGES = {"charles": LIB_DIR / "panel-charles.html", "proxyman": LIB_DIR / "panel.html"}
 # Fixed allow-list of the page's own assets; nothing else is served as a static file.
 ASSETS = {f"/{name}": (LIB_DIR / name, kind) for name, kind in [
     ("panel.css", "text/css"),
@@ -47,6 +48,13 @@ ASSETS = {f"/{name}": (LIB_DIR / name, kind) for name, kind in [
     ("panel-traffic.js", "text/javascript"),
     ("panel-endpoints.js", "text/javascript"),
     ("panel-pause.js", "text/javascript"),
+    ("charles.css", "text/css"),
+    ("charles-shell.js", "text/javascript"),
+    ("charles-traffic.js", "text/javascript"),
+    ("charles-inspect.js", "text/javascript"),
+    ("charles-structure.js", "text/javascript"),
+    ("charles-tools.js", "text/javascript"),
+    ("charles-menu.js", "text/javascript"),
     ("panel-settings.js", "text/javascript"),
 ]}
 LOCAL_HOSTS = {"127.0.0.1", "localhost"}
@@ -182,6 +190,10 @@ def _make_handler(token):
             return self._send(200, {"path": path, "size": len(content),
                                     "content": content[:MAX_PREVIEW_BYTES].decode("utf-8", errors="replace")})
 
+        def _page(self, asked):
+            design = asked if asked in PAGES else self._design()
+            return PAGES.get(design, PAGES["charles"])
+
         def _flow(self, flow_id):
             detail = self.addon.details.get(flow_id)
             return self._send(200, detail) if detail else self._send(404, {"error": "request no longer in memory"})
@@ -192,7 +204,7 @@ def _make_handler(token):
             url = urlsplit(self.path)
             query = {k: v[0] for k, v in parse_qs(url.query).items()}
             if url.path == "/":
-                page = PAGE.read_text(encoding="utf-8").replace("__PANEL_TOKEN__", token)
+                page = self._page(query.get("design")).read_text(encoding="utf-8").replace("__PANEL_TOKEN__", token)
                 return self._send(200, page.encode("utf-8"), "text/html")
             if url.path in ASSETS:
                 asset, content_type = ASSETS[url.path]
@@ -294,7 +306,8 @@ def _make_handler(token):
                 config = groups_lib.normalize(rules_lib.as_config(payload.get("rules") or [])) if "rules" in payload else None
                 if config is not None:
                     rules_lib.compile_rules(config, self.addon.base_dir)
-                clean = settings_lib.validate(payload["settings"]) if "settings" in payload else None
+                # The panel design is each person's own choice: a teammate's export does not change it.
+                clean = settings_lib.validate({**payload["settings"], "design": self._design()}) if "settings" in payload else None
             except (rules_lib.RuleError, settings_lib.SettingsError, ValueError, TypeError) as exc:
                 return self._send(400, {"error": f"not imported: {exc}"})
             if clean is not None:
@@ -327,7 +340,13 @@ def _make_handler(token):
                 return self._send(404, {"error": exc.args[0] if exc.args else "request not found"})
             return self._send(200, {"id": new_id})
 
+        def _design(self):
+            return self.addon.current_settings().get("design", "charles")
+
         def _save_settings(self, payload):
+            # Older panels and tools send settings without "design": keep the one already chosen.
+            if isinstance(payload, dict) and "design" not in payload:
+                payload = {**payload, "design": self._design()}
             try:
                 return self._send(200, self.addon.update_settings(payload, source=self._source()))
             except settings_lib.SettingsError as exc:

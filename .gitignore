@@ -23,3 +23,14 @@ __pycache__/
 # desktop build output
 dist/
 build/
+*.dmg
+*.exe
+
+# local tool config and secrets
+.env
+.env.*
+.mcp.json
+.playwright-mcp/
+
+# vercel link
+.vercel

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en" data-theme="dark" data-design="proxyman">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -54,7 +54,6 @@
 <div class="app" id="app">
 <header class="toolbar pywebview-drag-region" id="toolbar">
   <div class="tb-side pywebview-drag-region">
-    <span class="lights-space" aria-hidden="true"></span>
     <button class="ib" id="sidebarBtn" aria-label="Hide sidebar" aria-pressed="true" title="Show or hide the sidebar"><svg class="i"><use href="#i-sidebar"/></svg></button>
   </div>
   <div class="tb-main pywebview-drag-region">
@@ -486,7 +485,15 @@
       <p class="help">Only these hosts get through; every other call gets a 403. Handy to test one backend in isolation.</p>
     </div>
     <div class="section">
-      <p class="section-title">Other</p>
+      <p class="section-title">Tools</p>
+      <div class="tool-boxes">
+        <label class="check big"><input type="checkbox" data-tool-box="map_local"> Map Local</label>
+        <label class="check big"><input type="checkbox" data-tool-box="map_remote"> Map Remote</label>
+        <label class="check big"><input type="checkbox" data-tool-box="rewrite"> Rewrite</label>
+        <label class="check big"><input type="checkbox" data-tool-box="delay"> Delay</label>
+        <label class="check big"><input type="checkbox" data-tool-box="breakpoint"> Breakpoints</label>
+      </div>
+      <p class="section-title" style="margin-top:14px">Other</p>
       <label class="check big"><input type="checkbox" id="noCache"> No caching <span class="faint">(strip ETag / If-None-Match, send no-store)</span></label>
       <label class="check big"><input type="checkbox" id="blockCookies"> Block cookies <span class="faint">(strip Cookie and Set-Cookie)</span></label>
       <div class="grid-2" style="margin-top:12px">
@@ -501,6 +508,9 @@
         <button data-size="small" aria-pressed="false">Small</button><button data-size="default" aria-pressed="true">Default</button>
         <button data-size="large" aria-pressed="false">Large</button></div>
       <p class="help">This window only; remembered on this computer.</p>
+      <div class="seg" id="designPick" role="group" aria-label="Design">
+        <button data-design-pick="charles" aria-pressed="false">Charles Proxy</button><button data-design-pick="proxyman" aria-pressed="false">Proxyman</button></div>
+      <p class="help">Design: the same proxy, rules and cases, laid out like Charles Proxy (menus, Structure / Sequence) or Proxyman (sidebar).</p>
     </div>
     <div class="section">
       <p class="section-title">Import / export</p>

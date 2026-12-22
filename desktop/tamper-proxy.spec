@@ -26,7 +26,7 @@ for package in ("mitmproxy", "mitmproxy_rs", "mitmproxy_macos", "mitmproxy_windo
     hiddenimports += package_imports
 
 a = Analysis([str(ROOT / "desktop" / "app.py")], pathex=[str(ROOT / "desktop")], datas=datas, binaries=binaries,
-             hiddenimports=hiddenimports + ["menus", "profiles"],
+             hiddenimports=hiddenimports + ["menus", "profiles", "statusbar"],
              excludes=["tkinter"], noarchive=False)
 pyz = PYZ(a.pure)
 

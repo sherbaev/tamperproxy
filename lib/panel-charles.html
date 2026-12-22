@@ -1,0 +1,676 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-design="charles">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tamper Proxy</title>
+<link rel="icon" href="app-icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="panel.css">
+<link rel="stylesheet" href="charles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-edit" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 18h.01"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8Z"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/></symbol>
+  <symbol id="i-radio" viewBox="0 0 24 24"><path d="M4.9 19.1a10 10 0 0 1 0-14.2M7.8 16.2a6 6 0 0 1 0-8.4M16.2 7.8a6 6 0 0 1 0 8.4M19.1 4.9a10 10 0 0 1 0 14.2"/><circle cx="12" cy="12" r="2"/></symbol>
+  <symbol id="i-rules" viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h6"/></symbol>
+  <symbol id="i-save" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z"/><path d="M17 21v-8H7v8M7 3v5h8"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="m17 2 4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="m7 22-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></symbol>
+  <symbol id="i-solo" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+  <symbol id="i-compose" viewBox="0 0 24 24"><path d="M12 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-7"/><path d="M17 3l4 4-9 9H8v-4Z"/></symbol>
+  <symbol id="i-layout-bottom" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 13h18"/></symbol>
+  <symbol id="i-layout-right" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M14 4v16"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5M8 3h8l-1 6 3 4H6l3-4Z"/></symbol>
+  <symbol id="i-map" viewBox="0 0 24 24"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z"/><path d="M14 3v6h6"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-swap" viewBox="0 0 24 24"><path d="M7 4 3 8l4 4"/><path d="M3 8h14"/><path d="m17 20 4-4-4-4"/><path d="M21 16H7"/></symbol>
+  <symbol id="i-case" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M3 13h18"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.8 0"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6.3 6.3l2.5 2.5M15.2 15.2l2.5 2.5M6.3 17.7l2.5-2.5M15.2 8.8l2.5-2.5"/></symbol>
+  <symbol id="i-broom" viewBox="0 0 24 24"><path d="M21 3 12.5 11.5"/><path d="M9.5 10 14 14.5 11 21H4.5L3 19.5 5 12Z"/><path d="M7 21l2-4.5M3.6 16.5 7 15"/></symbol>
+  <symbol id="i-record" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/></symbol>
+  <symbol id="i-turtle" viewBox="0 0 24 24"><path d="M2.5 16c0-4.7 3.6-8.5 8-8.5s8 3.8 8 8.5Z"/><path d="M18.3 13.2a2.2 2.2 0 1 0 0-4.4c-.9 0-1.6.5-2 1.2"/><path d="M5.5 16v2.5M15.5 16v2.5M7 12l3.5 4 3.5-4"/></symbol>
+  <symbol id="i-hexagon" viewBox="0 0 24 24"><path d="M8.2 3h7.6L21 8.2v7.6L15.8 21H8.2L3 15.8V8.2Z"/></symbol>
+  <symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.8-3.8a6 6 0 0 1-7.9 7.9l-6.9 6.9a2.1 2.1 0 0 1-3-3l6.9-6.9a6 6 0 0 1 7.9-7.9Z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5"/></symbol>
+  <symbol id="i-host" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5a13 13 0 0 1 0 17M12 3.5a13 13 0 0 0 0 17"/></symbol>
+  <symbol id="i-host-ssl" viewBox="0 0 24 24"><path d="M20.4 10.5A8.5 8.5 0 1 0 11 20.5"/><path d="M3.5 12h9M12 3.5a13 13 0 0 1 3.4 7M12 3.5a13 13 0 0 0 0 17"/><rect x="14.5" y="16" width="7" height="5.5" rx="1"/><path d="M16 16v-1.5a2 2 0 0 1 4 0V16"/></symbol>
+  <symbol id="i-tri" viewBox="0 0 24 24"><path d="M9 6l7 6-7 6Z"/></symbol>
+</svg>
+
+<div class="app" id="app">
+<nav class="menubar" id="menubar" aria-label="Main menu"></nav>
+
+<header class="toolbar pywebview-drag-region" id="toolbar">
+  <div class="tb-group" role="group" aria-label="Session">
+    <button class="tb" id="clearBtn" title="Clear the current Session" aria-label="Clear the current Session"><svg class="i"><use href="#i-broom"/></svg></button>
+    <button class="tb rec" id="pauseBtn" aria-pressed="true" title="Stop Recording" aria-label="Stop Recording"><svg class="i"><use href="#i-record"/></svg></button>
+    <button class="tb" id="sslBtn" title="SSL Proxying Settings" aria-label="SSL Proxying Settings"><svg class="i"><use href="#i-lock"/></svg></button>
+    <button class="tb throttle" id="throttleBtn" aria-pressed="false" title="Start Throttling" aria-label="Start Throttling"><svg class="i"><use href="#i-turtle"/></svg></button>
+    <button class="tb brk" id="breakBtn" aria-pressed="true" title="Disable Breakpoints" aria-label="Disable Breakpoints"><svg class="i"><use href="#i-hexagon"/></svg></button>
+  </div>
+  <div class="tb-group" role="group" aria-label="Request">
+    <button class="tb" id="composeBtn" title="Compose: edit the selected request and send it" aria-label="Compose"><svg class="i"><use href="#i-edit"/></svg></button>
+    <button class="tb" id="repeatBtn" title="Repeat the selected request" aria-label="Repeat" disabled><svg class="i"><use href="#i-repeat"/></svg></button>
+  </div>
+  <div class="tb-group" role="group" aria-label="Tools and settings">
+    <button class="tb" id="toolsBtn" title="Tools" aria-label="Tools" aria-haspopup="menu"><svg class="i"><use href="#i-wrench"/></svg></button>
+    <button class="tb" id="settingsBtn" title="Proxy Settings" aria-label="Proxy Settings"><svg class="i"><use href="#i-gear"/></svg></button>
+  </div>
+  <span class="tb-spacer pywebview-drag-region"></span>
+  <div class="profile-pick" id="profilePick" hidden>
+    <button class="profile-btn" id="profileBtn" aria-haspopup="menu" aria-expanded="false" title="Profile: which app's rules, mocks and endpoints">
+      <svg class="i" aria-hidden="true"><use href="#i-folder"/></svg><span id="profileName">Default</span><svg class="i chev" aria-hidden="true"><use href="#i-down"/></svg></button>
+    <div class="profile-menu" id="profileMenu" role="menu" hidden></div>
+  </div>
+  <div class="status-line" id="status">
+    <span class="dot" aria-hidden="true"></span>Proxy
+    <button class="addr-btn" id="copyProxy" title="Copy the proxy address for the device"><span class="addr" id="proxyAddr">…</span></button>
+  </div>
+  <a id="harBtn" download hidden>Export Session</a>
+</header>
+
+<main class="session" id="session">
+  <div class="view-tabs" role="tablist" aria-label="View">
+    <button role="tab" id="tabStructure" aria-selected="true" aria-controls="sessionBody">Structure</button>
+    <button role="tab" id="tabSequence" aria-selected="false" aria-controls="sessionBody">Sequence</button>
+    <span class="paused-note">Recording stopped</span>
+  </div>
+
+  <section class="paused-bar" id="pausedBar" aria-live="assertive" hidden>
+    <div class="paused-head"><svg class="i" aria-hidden="true"><use href="#i-hexagon"/></svg>
+      <strong id="pausedTitle">1 call paused at a breakpoint</strong>
+      <span class="muted" id="pausedHint">Decide before your app gives up.</span></div>
+    <ul class="list" id="pausedList"></ul>
+  </section>
+
+  <div class="session-body structure" id="sessionBody">
+    <div class="nav-pane" id="navPane">
+      <div class="tree" id="tree" role="tree" tabindex="0" aria-label="Hosts and paths. Arrow keys move, Right opens, Left closes."></div>
+      <div class="table-wrap" id="tableWrap" tabindex="0" aria-label="Requests in order. Arrow keys move the selection.">
+        <table class="flows">
+          <colgroup><col class="c-ico"><col class="c-code"><col class="c-method"><col class="c-host"><col class="c-path">
+            <col class="c-start"><col class="c-dur"><col class="c-size"><col class="c-status"><col class="c-info"></colgroup>
+          <thead><tr><th></th><th>Code</th><th>Method</th><th>Host</th><th>Path</th><th>Start</th><th>Duration</th><th>Size</th><th>Status</th><th>Info</th></tr></thead>
+          <tbody id="trafficList"></tbody>
+        </table>
+      </div>
+      <div class="filter-row">
+        <label for="trafficFilter">Filter:</label>
+        <input id="trafficFilter" autocomplete="off" spellcheck="false" aria-describedby="filterHelp">
+        <span class="sr-only" id="filterHelp">Matches the URL. Tick Bodies to also search headers and bodies.</span>
+        <label class="check" title="Also search request and response headers and bodies (Find in session)"><input type="checkbox" id="bodySearchBtn"> Bodies</label>
+        <label class="check" id="focusOnlyLabel" hidden title="Only show the focused hosts"><input type="checkbox" id="focusFilter"> Focused</label>
+        <label class="sr-only" for="typeFilter">Show</label>
+        <select id="typeFilter" title="Show only these requests">
+          <option value="all">All</option><option value="https">HTTPS</option><option value="http">HTTP</option><option value="ws">WebSocket</option>
+          <option value="json">JSON</option><option value="form">Form</option><option value="xml">XML</option><option value="js">JavaScript</option>
+          <option value="css">CSS</option><option value="graphql">GraphQL</option><option value="tampered">Tampered</option>
+          <option value="errors">Errors</option><option value="case" id="caseFilterOpt" hidden>This case</option>
+        </select>
+      </div>
+    </div>
+    <div class="splitter" id="splitter" role="separator" tabindex="0" aria-label="Resize" title="Drag to resize · double-click to reset"></div>
+    <section class="inspector" id="inspector" aria-label="Selected item">
+      <div class="i-tabs" id="inspTabs" role="tablist" aria-label="Inspector">
+        <button role="tab" data-itab="overview" aria-selected="true">Overview</button>
+        <button role="tab" data-itab="contents" aria-selected="false">Contents</button>
+        <button role="tab" data-itab="summary" aria-selected="false">Summary</button>
+        <button role="tab" data-itab="chart" aria-selected="false">Chart</button>
+        <button role="tab" data-itab="notes" aria-selected="false">Notes</button>
+      </div>
+      <div class="i-body" id="inspBody"></div>
+    </section>
+  </div>
+</main>
+
+<footer class="statusbar" id="statusbar">
+  <span class="sb-last" id="sbLast"></span>
+  <span id="sbRequests">0 requests</span>
+  <span class="sb-err" id="sbErrors"></span>
+  <span id="trafficCount" hidden>0</span>
+  <div class="chips" id="settingsChips" aria-label="Active proxy settings"></div>
+  <div class="testing-chip" id="testingChip" role="status" aria-live="polite"></div>
+  <span class="spacer"></span>
+  <span class="agent-chip" id="agentChip" hidden><svg class="i" aria-hidden="true"><use href="#i-spark"/></svg><span id="agentText">Agent</span></span>
+  <span class="live-chip" id="liveChip" title="Changes from other tabs, the MCP agent or rules.json show up at once">
+    <span class="dot" aria-hidden="true"></span><span id="liveText">Connecting…</span></span>
+  <span class="sb-flag" id="sbThrottling" hidden>Throttling</span>
+  <span class="sb-flag" id="sbBreakpoints" hidden>Breakpoints</span>
+  <span class="sb-flag rec" id="sbRecording">Recording</span>
+</footer>
+</div>
+
+<div class="ctx-menu" id="ctxMenu" role="menu" hidden></div>
+
+<!-- Tool windows: like Charles' Map Local Settings, Rewrite Settings, … They are not <dialog>s on purpose,
+     so live changes keep flowing into them; the rule editor opens on top of them. -->
+<div class="win-layer" id="winLayer" hidden>
+  <section class="win big" id="rulesWin" role="dialog" aria-modal="true" aria-labelledby="rulesWinTitle" hidden>
+    <div class="win-title"><h2 id="rulesWinTitle">QA Cases &amp; Rules</h2><span class="win-sub"><span id="rulesCount">0</span> rules on</span>
+      <button class="win-x" data-win-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="win-body sets">
+      <aside class="sidebar" id="sidebar" aria-label="Cases and tools">
+        <div class="sb-section">
+          <div class="sb-h"><span>QA Cases</span><span class="count" id="casesCount">0</span><span class="spacer"></span>
+            <button class="ib small" id="addCaseBtn" aria-label="New case" title="New case"><svg class="i"><use href="#i-plus"/></svg></button></div>
+          <div class="sb-search"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+            <label class="sr-only" for="caseFilter">Search cases by number or name</label>
+            <input id="caseFilter" placeholder="Case number or name" autocomplete="off"></div>
+          <ul class="sb-list" id="caseList" aria-label="Cases"></ul>
+        </div>
+        <div class="sb-section">
+          <div class="sb-h"><span>Tools</span></div>
+          <ul class="sb-list" id="toolList" aria-label="Tools"></ul>
+        </div>
+      </aside>
+      <div id="paneRules" class="pane-scroll">
+        <section id="casePanel" aria-labelledby="caseTitle" hidden>
+          <div class="case-head">
+            <div class="case-ident">
+              <span class="case-num" id="caseNum"></span>
+              <h2 id="caseTitle"></h2>
+            </div>
+            <div class="case-tools">
+              <a class="btn small subtle" id="caseLink" target="_blank" rel="noopener" hidden><svg class="i" aria-hidden="true"><use href="#i-link"/></svg>Open link</a>
+              <button class="btn small subtle" id="caseOff" hidden><svg class="i" aria-hidden="true"><use href="#i-power"/></svg>Turn off</button>
+              <button class="icon-btn" id="caseEdit" aria-label="Edit case" title="Edit case number, name, link"><svg class="i"><use href="#i-edit"/></svg></button>
+              <button class="icon-btn danger" id="caseDelete" aria-label="Delete case" title="Delete case"><svg class="i"><use href="#i-trash"/></svg></button>
+            </div>
+          </div>
+          <div class="banner" id="caseBanner" role="alert" hidden></div>
+          <div class="scenario-grid" id="scenarioGrid" aria-labelledby="caseTitle"></div>
+          <div class="tamper-head">
+            <h3 id="tamperTitle">Tampers</h3>
+            <span class="spacer"></span>
+            <button class="btn small" id="addTamperBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add tamper</button>
+          </div>
+          <ul class="list" id="tamperList" aria-labelledby="tamperTitle"></ul>
+        </section>
+
+        <section id="rulesPanel" aria-labelledby="rulesTitle">
+          <div class="panel-head">
+            <h2 id="rulesTitle">All rules</h2>
+            <span class="count" id="rulesFilterNote" hidden></span>
+            <span class="spacer"></span>
+            <button class="btn subtle small" id="addGroupBtn"><svg class="i" aria-hidden="true"><use href="#i-folder"/></svg>New group</button>
+            <button class="btn primary small" id="addBtn"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>New rule <kbd aria-hidden="true">N</kbd></button>
+          </div>
+          <div class="banner" id="errorBanner" role="alert" hidden></div>
+          <p class="hint-line" style="margin:0">First matching rule wins. <b>Map Local</b> answers without the backend,
+            <b>Rewrite</b> changes the real response, <b>Delay</b> slows it, <b>Breakpoint</b> pauses it so you can edit it live.</p>
+          <ul class="list" id="rulesList" aria-label="Rules"></ul>
+        </section>
+      </div>
+    </div>
+    <div class="win-foot"><span class="muted">Charles has Rewrite <i>sets</i>; here a QA case holds one scenario per state you test.</span>
+      <span class="spacer"></span><button class="btn" data-win-close>Close</button></div>
+  </section>
+
+  <section class="win big" id="endpointsWin" role="dialog" aria-modal="true" aria-labelledby="endpointsWinTitle" hidden>
+    <div class="win-title"><h2 id="endpointsWinTitle">Endpoints</h2><span class="win-sub"><span id="endpointCount">0</span> from your profile</span>
+      <button class="win-x" data-win-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div id="paneEndpoints" class="win-body pane-scroll">
+      <div class="panel-head">
+        <div class="filters" role="group" aria-label="Environment" id="envFilters"></div>
+        <div class="search wide">
+          <svg class="i" aria-hidden="true"><use href="#i-search"/></svg>
+          <label class="sr-only" for="endpointFilter">Search endpoints</label>
+          <input id="endpointFilter" placeholder="Search path or API, e.g. orders" autocomplete="off">
+        </div>
+        <label class="check"><input type="checkbox" id="withTampers"> with tampers</label>
+      </div>
+      <p class="hint-line" style="margin:0">From your profile's <span class="mono">endpoints.txt</span> + <span class="mono">base-urls.txt</span>.
+        <b>N tampers</b> = files in your tamper folder named after that endpoint.</p>
+      <div id="endpointList"></div>
+    </div>
+    <div class="win-foot"><span class="spacer"></span><button class="btn" data-win-close>Close</button></div>
+  </section>
+
+  <section class="win tool-win" id="toolWin" role="dialog" aria-modal="true" aria-labelledby="toolWinTitle" hidden>
+    <div class="win-title"><h2 id="toolWinTitle">Map Local Settings</h2>
+      <button class="win-x" data-win-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></div>
+    <div class="win-body tool-body">
+      <label class="check enable-tool"><input type="checkbox" id="toolEnable"> <span id="toolEnableLabel">Enable Map Local</span></label>
+      <p class="tool-help" id="toolHelp"></p>
+      <div class="grid-table" id="toolTableWrap" tabindex="0">
+        <table class="grid" id="toolTable"><thead id="toolHead"></thead><tbody id="toolRows"></tbody></table>
+      </div>
+      <div class="tool-btns">
+        <button class="btn small" id="toolAdd">Add</button>
+        <button class="btn small" id="toolEdit" disabled>Edit…</button>
+        <button class="btn small" id="toolDup" disabled>Duplicate</button>
+        <button class="btn small" id="toolRemove" disabled>Remove</button>
+        <span class="spacer"></span>
+        <button class="btn small" id="toolUp" disabled aria-label="Move up">▲</button>
+        <button class="btn small" id="toolDown" disabled aria-label="Move down">▼</button>
+      </div>
+    </div>
+    <div class="win-foot"><span class="muted" id="toolFootNote">Changes apply at once.</span><span class="spacer"></span>
+      <button class="btn primary" data-win-close>OK</button></div>
+  </section>
+</div>
+
+<dialog id="editor" aria-labelledby="editorTitle">
+  <div class="dlg-head">
+    <h2 id="editorTitle">New rule</h2>
+    <button class="icon-btn" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dlg-body">
+    <div class="section">
+      <p class="section-title"><span class="num">1</span>Location</p>
+      <div class="field">
+        <label for="endpointInput">Endpoint</label>
+        <input id="endpointInput" list="endpointOptions" placeholder="Type to search, e.g. orders" autocomplete="off">
+        <datalist id="endpointOptions"></datalist>
+        <p class="help">Picking one builds the regex: <span class="mono">{id}</span> matches one path segment, and the ending stops prefix matches.</p>
+      </div>
+      <div class="grid-match">
+        <div><label for="methodSel">Method</label>
+          <select id="methodSel"><option value="">Any</option><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select></div>
+        <div><label for="regexInput">URL regex</label>
+          <input id="regexInput" class="mono-input" placeholder="/api/v2/orders(\?|$)" aria-describedby="regexError regexMatches" autocomplete="off" spellcheck="false">
+          <p class="error-text" id="regexError" hidden></p>
+          <div class="matches" id="regexMatches" aria-live="polite"></div></div>
+      </div>
+      <div class="grid-note">
+        <div class="field">
+          <label for="noteInput">Note <span class="faint">(optional)</span></label>
+          <input id="noteInput" placeholder="What this rule is for, e.g. contract call fails → error screen">
+        </div>
+        <div class="field">
+          <label for="groupInput">Group <span class="faint">(optional)</span></label>
+          <input id="groupInput" list="groupOptions" placeholder="e.g. empty list" autocomplete="off" aria-describedby="groupHelp">
+          <datalist id="groupOptions"></datalist>
+          <p class="help" id="groupHelp">A new name creates the group.</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <p class="section-title"><span class="num">2</span>Action</p>
+      <div class="choice" id="actionChoice" role="group" aria-label="Action">
+        <button data-action="map_local" aria-pressed="true"><strong><span class="badge b-map_local">Map Local</span></strong><span>Answer from a file, backend not called</span></button>
+        <button data-action="map_remote" aria-pressed="false"><strong><span class="badge b-map_remote">Map Remote</span></strong><span>Send the call to another host</span></button>
+        <button data-action="rewrite" aria-pressed="false"><strong><span class="badge b-rewrite">Rewrite</span></strong><span>Change headers, status or body</span></button>
+        <button data-action="delay" aria-pressed="false"><strong><span class="badge b-delay">Delay only</span></strong><span>Real response, just later</span></button>
+        <button data-action="breakpoint" aria-pressed="false"><strong><span class="badge b-breakpoint">Breakpoint</span></strong><span>Pause the call and edit it live</span></button>
+      </div>
+    </div>
+
+    <div class="section" id="mapLocalBox">
+      <p class="section-title"><span class="num">3</span>Response</p>
+      <div class="tabs" id="sourceTabs" role="tablist" aria-label="Response body source">
+        <button role="tab" data-source="stock" aria-selected="true">Ready response</button>
+        <button role="tab" data-source="file" aria-selected="false">Tamper file</button>
+        <button role="tab" data-source="paste" aria-selected="false">Paste body</button>
+      </div>
+      <div id="stockBox"><div class="stock" id="stockList" role="group" aria-label="Ready responses"></div></div>
+      <div id="fileBox" hidden>
+        <label for="fileSearch">Search the tamper folders</label>
+        <input id="fileSearch" placeholder="Words in the file name, e.g. orders empty" autocomplete="off">
+        <div class="files" id="fileResults" role="group" aria-label="Matching files"></div>
+      </div>
+      <div id="pasteBox" hidden>
+        <div class="field"><label for="pasteName">Save as (in mocks/)</label><input id="pasteName" placeholder="orders_empty.json"></div>
+        <label for="pasteBody">Body</label>
+        <textarea id="pasteBody" placeholder='{"items": [], "count": 0}' spellcheck="false"></textarea>
+      </div>
+      <div class="selected" id="selectedLine"><svg class="i" aria-hidden="true"><use href="#i-file"/></svg><span>Selected: <span class="mono" id="selectedFile">none</span></span></div>
+      <pre class="preview" id="filePreview" hidden></pre>
+      <div class="grid-2" style="margin-top:12px">
+        <div><label for="statusInput">Status code</label><input id="statusInput" type="number" min="100" max="599" value="200"></div>
+        <div><label for="ctypeInput">Content-Type</label><input id="ctypeInput" value="application/json"></div>
+      </div>
+    </div>
+
+    <div class="section" id="mapRemoteBox" hidden>
+      <p class="section-title"><span class="num">3</span>Send to</p>
+      <label for="remoteTarget">Target</label>
+      <input id="remoteTarget" class="mono-input" placeholder="https://staging.example.com" autocomplete="off" spellcheck="false">
+      <p class="help">Scheme, host and port are replaced; the path and query stay. Put a path in the target
+        (<span class="mono">https://staging.example.com/v2/user</span>) to replace the path too.</p>
+    </div>
+
+    <div class="section" id="rewriteBox" hidden>
+      <p class="section-title"><span class="num">3</span>Changes</p>
+      <div class="grid-2">
+        <div><label for="rwStatus">New status code</label><input id="rwStatus" type="number" min="100" max="599" placeholder="keep the real one"></div>
+      </div>
+      <div class="grid-2" style="margin-top:12px">
+        <div><label for="rwReqHeaders">Request headers <span class="faint">(sent to the server)</span></label>
+          <textarea id="rwReqHeaders" style="min-height:64px" placeholder="Authorization: Bearer expired&#10;Accept-Language: fr-FR" spellcheck="false"></textarea></div>
+        <div><label for="rwHeaders">Response headers <span class="faint">(sent to the app)</span></label>
+          <textarea id="rwHeaders" style="min-height:64px" placeholder="Cache-Control: no-store" spellcheck="false"></textarea></div>
+      </div>
+      <p class="help"><span class="mono">Name: value</span> sets a header, <span class="mono">Name:</span> with nothing after removes it.</p>
+      <span class="label">Body find → replace <span class="faint">(plain text, every occurrence)</span></span>
+      <div id="rwReplaces"></div>
+      <button class="btn small" id="addReplace"><svg class="i" aria-hidden="true"><use href="#i-plus"/></svg>Add replace</button>
+    </div>
+
+    <div class="section" id="breakpointBox" hidden>
+      <p class="section-title"><span class="num">3</span>Pause on</p>
+      <div class="filters" id="pauseOn" role="group" aria-label="Pause on">
+        <button data-pause="request" aria-pressed="false">Request</button>
+        <button data-pause="response" aria-pressed="true">Response</button>
+        <button data-pause="both" aria-pressed="false">Both</button>
+      </div>
+      <p class="help">The call waits in this panel: edit status, headers or body, then continue, abort, or answer with a ready response.
+        The app gives up after its read timeout (set it in Settings).</p>
+    </div>
+
+    <div class="section" id="timingBox">
+      <p class="section-title"><span class="num" id="timingNum">4</span>Timing</p>
+      <div class="grid-2">
+        <div><label for="delayInput">Delay before answering (ms)</label><input id="delayInput" type="number" min="0" step="100" value="0"></div>
+      </div>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <span class="muted"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel</span>
+    <button class="btn" data-close>Cancel</button>
+    <button class="btn primary" id="saveBtn">OK</button>
+  </div>
+</dialog>
+
+
+<dialog id="pauseDlg" class="wide" aria-labelledby="pauseTitle">
+  <div class="dlg-head">
+    <h2 id="pauseTitle">Paused</h2>
+    <span class="countdown" id="pauseCountdown"></span>
+  </div>
+  <div class="dlg-body">
+    <p class="pause-url mono" id="pauseUrl"></p>
+    <div class="grid-2" id="pauseStatusRow">
+      <div><label for="pauseStatus">Status code</label><input id="pauseStatus" type="number" min="100" max="599"></div>
+    </div>
+    <div class="field" style="margin-top:12px">
+      <label for="pauseHeaders">Headers <span class="faint">(one per line, Name: value)</span></label>
+      <textarea id="pauseHeaders" style="min-height:90px" spellcheck="false"></textarea>
+    </div>
+    <div class="field">
+      <div class="label-row"><label for="pauseBody">Body</label>
+        <button class="btn small subtle" id="pauseFormat">Format JSON</button></div>
+      <textarea id="pauseBody" style="min-height:200px" spellcheck="false"></textarea>
+      <p class="help" id="pauseBodyNote" hidden></p>
+    </div>
+    <div class="respond-row" id="pauseRespondRow">
+      <label for="pauseStock">Or answer without calling the backend</label>
+      <div class="respond-controls"><select id="pauseStock"></select>
+        <button class="btn" id="pauseRespond">Respond</button></div>
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <span class="muted"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> continue with edits</span>
+    <button class="btn danger-btn" id="pauseAbort">Abort</button>
+    <button class="btn" id="pauseAsIs">Continue unchanged</button>
+    <button class="btn primary" id="pauseContinue">Continue with edits</button>
+  </div>
+</dialog>
+
+<dialog id="setup" aria-labelledby="setupTitle">
+  <div class="dlg-head">
+    <h2 id="setupTitle">Install Certificate on a Device</h2>
+    <button class="icon-btn" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dlg-body">
+    <div class="tabs" id="setupTabs" role="tablist" aria-label="Device">
+      <button role="tab" data-device="android" aria-selected="true">Android phone</button>
+      <button role="tab" data-device="ios" aria-selected="false">iPhone / iPad</button>
+      <button role="tab" data-device="ios-sim" aria-selected="false">iOS Simulator</button>
+      <button role="tab" data-device="android-emu" aria-selected="false">Android emulator</button>
+    </div>
+    <div class="copy-line" style="margin-bottom:12px">Proxy address <code id="setupAddr">…</code>
+      <button class="btn small" id="copySetup"><svg class="i" aria-hidden="true"><use href="#i-copy"/></svg>Copy</button></div>
+    <ol class="steps" data-steps="android">
+      <li>Wi-Fi settings → your network → proxy <b>Manual</b> → the address above (or start with <span class="mono">./proxy.sh --adb</span>).</li>
+      <li>Open <span class="mono">http://mitm.it</span> → Android → install the certificate (Settings → Security → Install a certificate → CA).</li>
+      <li>Your app must trust user certificates: debug builds with a <span class="mono">network_security_config</span> that includes <span class="mono">&lt;certificates src="user"/&gt;</span>.</li>
+      <li>When done: Wi-Fi proxy back to <b>None</b>.</li>
+    </ol>
+    <ol class="steps" data-steps="ios" hidden>
+      <li>Settings → Wi-Fi → (i) on your network → Configure Proxy → <b>Manual</b> → the address above.</li>
+      <li>Open <span class="mono">http://mitm.it</span> in <b>Safari</b> → Apple → Allow → Settings → General → VPN &amp; Device Management → install the profile.</li>
+      <li>Settings → General → About → <b>Certificate Trust Settings</b> → turn on full trust for mitmproxy (without this HTTPS fails).</li>
+      <li>Apps with certificate pinning will not load through any proxy; use a build without pinning.</li>
+      <li>When done: Configure Proxy back to <b>Off</b> (and remove the profile if you like).</li>
+    </ol>
+    <ol class="steps" data-steps="ios-sim" hidden>
+      <li>Install the certificate into the booted simulator: <span class="mono">./proxy.sh cert-ios-sim</span>.</li>
+      <li>The simulator uses the Mac's proxy: start with <span class="mono">./proxy.sh --system-proxy</span> (sets the Mac's HTTP/HTTPS proxy and restores it on Ctrl+C).</li>
+      <li>Restart the app in the simulator; requests show up under Traffic.</li>
+    </ol>
+    <ol class="steps" data-steps="android-emu" hidden>
+      <li>Use a "Google APIs" image (not "Google Play") and run <span class="mono">./proxy.sh cert-emulator</span> once: the certificate becomes a system one, every app trusts it.</li>
+      <li>Proxy: host <span class="mono">10.0.2.2</span>, same port (Wi-Fi settings, or <span class="mono">./proxy.sh --adb</span>).</li>
+    </ol>
+  </div>
+</dialog>
+
+<dialog id="settingsDlg" class="wide" aria-labelledby="settingsTitle">
+  <div class="dlg-head">
+    <h2 id="settingsTitle">Proxy Settings</h2>
+    <button class="icon-btn" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dlg-body settings-grid">
+    <fieldset class="section" data-pane="ssl">
+      <legend>SSL Proxying</legend>
+      <div class="radios" id="sslMode" role="radiogroup" aria-label="Which HTTPS hosts are decrypted">
+        <label><input type="radio" name="sslMode" value="all"> Enable SSL Proxying for all hosts</label>
+        <label><input type="radio" name="sslMode" value="only"> Only these hosts (Include)</label>
+        <label><input type="radio" name="sslMode" value="except"> All except these hosts (Exclude)</label>
+      </div>
+      <label for="sslHosts" class="sr-only">SSL hosts</label>
+      <textarea id="sslHosts" style="min-height:120px" placeholder="api.example.com&#10;*.example.com" spellcheck="false"></textarea>
+      <p class="help">One location per line, <span class="mono">*.example.com</span> for subdomains. Hosts that are not decrypted pass through untouched:
+        no rules, not recorded. Applies to new connections (reopen the app).</p>
+    </fieldset>
+    <fieldset class="section" data-pane="block">
+      <legend>Block List</legend>
+      <label class="check big"><input type="checkbox" id="blockOn"> Enable Block List</label>
+      <label for="blockHosts" class="sr-only">Blocked hosts</label>
+      <textarea id="blockHosts" style="min-height:120px" placeholder="analytics.example.com" spellcheck="false"></textarea>
+      <p class="help">Calls to these hosts get a 403 and never reach the server (e.g. trackers, ads).</p>
+    </fieldset>
+    <fieldset class="section" data-pane="allow">
+      <legend>Allow List</legend>
+      <label class="check big"><input type="checkbox" id="allowOn"> Enable Allow List</label>
+      <label for="allowHosts" class="sr-only">Allowed hosts</label>
+      <textarea id="allowHosts" style="min-height:120px" placeholder="*.example.com" spellcheck="false"></textarea>
+      <p class="help">Only these hosts get through; every other call gets a 403. Handy to test one backend in isolation.</p>
+    </fieldset>
+    <fieldset class="section" data-pane="throttle">
+      <legend>Throttle</legend>
+      <label class="check big"><input type="checkbox" id="throttleOn"> Enable Throttling</label>
+      <div class="grid-2" style="margin-top:8px">
+        <div><label for="latencyMs">Latency added to every call (ms)</label><input id="latencyMs" type="number" min="0" max="60000" step="100"></div>
+      </div>
+      <p class="help">Every request waits this long before it is answered. To slow down only one endpoint, use Tools → Delay.</p>
+    </fieldset>
+    <fieldset class="section" data-pane="proxy">
+      <legend>Tools</legend>
+      <div class="tool-boxes">
+        <label class="check big"><input type="checkbox" data-tool-box="map_local"> Enable Map Local</label>
+        <label class="check big"><input type="checkbox" data-tool-box="map_remote"> Enable Map Remote</label>
+        <label class="check big"><input type="checkbox" data-tool-box="rewrite"> Enable Rewrite</label>
+        <label class="check big"><input type="checkbox" data-tool-box="delay"> Enable Delay</label>
+        <label class="check big"><input type="checkbox" data-tool-box="breakpoint"> Enable Breakpoints</label>
+      </div>
+      <label class="check big"><input type="checkbox" id="noCache"> No Caching <span class="faint">(strip ETag / If-None-Match, send no-store)</span></label>
+      <label class="check big"><input type="checkbox" id="blockCookies"> Block Cookies <span class="faint">(strip Cookie and Set-Cookie)</span></label>
+      <div class="grid-2" style="margin-top:8px">
+        <div><label for="appTimeout">App read timeout (s)</label><input id="appTimeout" type="number" min="5" max="600">
+          <p class="help">Only for the breakpoint countdown.</p></div>
+      </div>
+    </fieldset>
+    <fieldset class="section" data-pane="proxy">
+      <legend>Display</legend>
+      <div class="seg" id="textSize" role="group" aria-label="Text size">
+        <button data-size="small" aria-pressed="false">Small</button><button data-size="default" aria-pressed="true">Default</button>
+        <button data-size="large" aria-pressed="false">Large</button></div>
+      <p class="help">This window only; remembered on this computer.</p>
+      <div class="seg" id="designPick" role="group" aria-label="Design">
+        <button data-design-pick="charles" aria-pressed="false">Charles Proxy</button><button data-design-pick="proxyman" aria-pressed="false">Proxyman</button></div>
+      <p class="help">Design: the same proxy, rules and cases, laid out like Charles Proxy (menus, Structure / Sequence) or Proxyman (sidebar).</p>
+    </fieldset>
+    <fieldset class="section" data-pane="proxy">
+      <legend>Import / Export Settings</legend>
+      <div class="row-btns">
+        <a class="btn small" id="exportSettings" download>Export…</a>
+        <label class="btn small" for="importFile">Import…</label>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+      </div>
+      <p class="help">One file with every rule, group, QA case and setting, to share with the team. Import replaces what is here (Undo is not possible, export first).</p>
+    </fieldset>
+  </div>
+  <div class="dlg-foot">
+    <span class="muted">Saved to <span class="mono">settings.json</span>, applied right away.</span>
+    <button class="btn" data-close>Cancel</button>
+    <button class="btn primary" id="settingsSave">OK</button>
+  </div>
+</dialog>
+
+<dialog id="composeDlg" class="wide" aria-labelledby="composeTitle">
+  <div class="dlg-head">
+    <h2 id="composeTitle">Compose</h2>
+    <button class="icon-btn" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dlg-body">
+    <div class="grid-match">
+      <div><label for="composeMethod">Method</label>
+        <select id="composeMethod"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option><option>HEAD</option><option>OPTIONS</option></select></div>
+      <div><label for="composeUrl">URL</label><input id="composeUrl" class="mono-input" autocomplete="off" spellcheck="false"></div>
+    </div>
+    <div class="field" style="margin-top:12px"><label for="composeHeaders">Headers <span class="faint">(one per line, Name: value)</span></label>
+      <textarea id="composeHeaders" class="mono-input" style="min-height:120px" spellcheck="false"></textarea></div>
+    <div class="field"><label for="composeBody">Body</label>
+      <textarea id="composeBody" class="mono-input" style="min-height:120px" spellcheck="false"></textarea></div>
+    <div class="field" style="margin-bottom:0"><label for="composeCount">Send it</label>
+      <select id="composeCount"><option value="1">once</option><option value="3">3 times</option><option value="5">5 times</option><option value="10">10 times</option></select>
+      <p class="help">Your rules apply to these calls too. The new calls appear at the top of Traffic, marked Repeat.</p></div>
+  </div>
+  <div class="dlg-foot">
+    <span class="muted"><kbd>Ctrl</kbd> + <kbd>Enter</kbd> send</span>
+    <button class="btn" data-close>Cancel</button>
+    <button class="btn primary" id="composeSend">Send</button>
+  </div>
+</dialog>
+
+<dialog id="caseDlg" aria-labelledby="caseDlgTitle">
+  <div class="dlg-head">
+    <h2 id="caseDlgTitle">New case</h2>
+    <button class="icon-btn" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dlg-body">
+    <div class="field">
+      <label for="caseIdInput">Case number</label>
+      <input id="caseIdInput" class="mono-input" maxlength="80" autocomplete="off" placeholder="e.g. TC-2481 or a Jira key" aria-describedby="caseIdError">
+      <p class="error-text" id="caseIdError" hidden></p>
+    </div>
+    <div class="field">
+      <label for="caseTitleInput">Name <span class="faint">(optional)</span></label>
+      <input id="caseTitleInput" placeholder="What is tested, e.g. Housing landing">
+    </div>
+    <div class="field" style="margin-bottom:0">
+      <label for="caseLinkInput">Link <span class="faint">(optional)</span></label>
+      <input id="caseLinkInput" type="url" placeholder="https://… (test plan, Jira, Figma)">
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <span class="muted"><kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel</span>
+    <button class="btn" data-close>Cancel</button>
+    <button class="btn primary" id="caseSave">Save case</button>
+  </div>
+</dialog>
+
+<dialog id="scenarioDlg" aria-labelledby="scenarioDlgTitle">
+  <div class="dlg-head">
+    <h2 id="scenarioDlgTitle">New scenario</h2>
+    <button class="icon-btn" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dlg-body">
+    <div class="field">
+      <label for="scenarioName">Scenario</label>
+      <input id="scenarioName" maxlength="60" autocomplete="off" placeholder="e.g. 30%, Empty list, Server error" aria-describedby="scenarioNameError">
+      <p class="error-text" id="scenarioNameError" hidden></p>
+    </div>
+    <div class="field" style="margin-bottom:0">
+      <label for="scenarioNote">What to check <span class="faint">(optional)</span></label>
+      <input id="scenarioNote" placeholder="e.g. orange bar at 30%, button says Continue">
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <span class="muted"><kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel</span>
+    <button class="btn" data-close>Cancel</button>
+    <button class="btn primary" id="scenarioSave">Save scenario</button>
+  </div>
+</dialog>
+
+<dialog id="groupDlg" aria-labelledby="groupTitle">
+  <div class="dlg-head">
+    <h2 id="groupTitle">New group</h2>
+    <button class="icon-btn" data-close aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="dlg-body">
+    <p class="help" style="margin-top:0">One group per state you test, e.g. <b>empty list</b>, <b>30% done</b>, <b>server error</b>.
+      Switch a group off and its rules stop; their own switches are kept for when it comes back on.</p>
+    <div class="field">
+      <label for="groupName">Name</label>
+      <input id="groupName" maxlength="80" autocomplete="off" required aria-describedby="groupNameError">
+      <p class="error-text" id="groupNameError" hidden></p>
+    </div>
+    <div class="field" style="margin-bottom:0">
+      <label for="groupNote">Note <span class="faint">(optional)</span></label>
+      <input id="groupNote" placeholder="What this state shows, e.g. progress at 30% → Continue button">
+    </div>
+  </div>
+  <div class="dlg-foot">
+    <span class="muted"><kbd>Enter</kbd> save · <kbd>Esc</kbd> cancel</span>
+    <button class="btn" data-close>Cancel</button>
+    <button class="btn primary" id="groupSave">Save group</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"><span id="toastText"></span><button id="toastAction" hidden></button></div>
+
+<script>const TOKEN = "__PANEL_TOKEN__";</script>
+<script src="panel.js"></script>
+<script src="panel-rules.js"></script>
+<script src="panel-groups.js"></script>
+<script src="panel-cases.js"></script>
+<script src="panel-live.js"></script>
+<script src="charles-shell.js"></script>
+<script src="charles-traffic.js"></script>
+<script src="panel-endpoints.js"></script>
+<script src="panel-pause.js"></script>
+<script src="panel-settings.js"></script>
+<script src="charles-inspect.js"></script>
+<script src="charles-structure.js"></script>
+<script src="charles-tools.js"></script>
+<script src="charles-menu.js"></script>
+</body>
+</html>

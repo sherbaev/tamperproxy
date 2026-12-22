@@ -9,7 +9,9 @@ global latency. Pure functions, no mitmproxy import; saved as settings.json next
       "no_cache": false,                            strip cache headers both ways
       "block_cookies": false,                       strip Cookie (request) and Set-Cookie (response)
       "latency_ms": 0,                              added to every call (throttling)
-      "app_timeout_s": 30                           breakpoint countdown (your app's read timeout)
+      "tools_off": [],                              whole tools switched off: their rules stay but do nothing
+      "app_timeout_s": 30,                          breakpoint countdown (your app's read timeout)
+      "design": "charles"                           panel look: charles (menus, Structure / Sequence) or proxyman (sidebar)
     }
 
 Host patterns: "api.example.com" (exact), "*.example.com" (any subdomain, not the bare
@@ -23,6 +25,8 @@ import tempfile
 from pathlib import Path
 
 SSL_MODES = ("all", "only", "except")
+TOOLS = ("map_local", "map_remote", "rewrite", "delay", "breakpoint")
+DESIGNS = ("charles", "proxyman")
 MAX_LATENCY_MS = 60_000
 MIN_TIMEOUT_S, MAX_TIMEOUT_S = 5, 600
 HOST_PATTERN = re.compile(r"^(\*|(\*\.)?[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*)$")
@@ -35,6 +39,8 @@ DEFAULTS = {
     "block_cookies": False,
     "latency_ms": 0,
     "app_timeout_s": 30,
+    "tools_off": [],
+    "design": "charles",
 }
 
 
@@ -62,6 +68,18 @@ def _number(raw, field, low, high):
     return value
 
 
+def _tools(raw):
+    if not isinstance(raw, list) or any(tool not in TOOLS for tool in raw):
+        raise SettingsError(f"tools_off: expected a list of {', '.join(TOOLS)}")
+    return list(dict.fromkeys(raw))
+
+
+def _design(raw):
+    if raw not in DESIGNS:
+        raise SettingsError(f"design must be one of {', '.join(DESIGNS)}")
+    return raw
+
+
 def validate(raw):
     """Return a complete, cleaned settings dict (missing keys get defaults). Raises SettingsError."""
     if not isinstance(raw, dict):
@@ -82,6 +100,8 @@ def validate(raw):
         "latency_ms": _number(raw.get("latency_ms", 0), "latency_ms", 0, MAX_LATENCY_MS),
         "app_timeout_s": _number(raw.get("app_timeout_s", DEFAULTS["app_timeout_s"]), "app_timeout_s",
                                  MIN_TIMEOUT_S, MAX_TIMEOUT_S),
+        "tools_off": _tools(raw.get("tools_off", DEFAULTS["tools_off"])),
+        "design": _design(raw.get("design", DEFAULTS["design"])),
     }
 
 

@@ -26,6 +26,7 @@ from urllib.parse import urlencode
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import menus  # noqa: E402
 import profiles  # noqa: E402
+import statusbar  # noqa: E402
 
 APP_NAME = "Tamper Proxy"
 DEFAULTS = {"proxy_port": 8080, "panel_port": 8082, "library": [], "profile": "", "profiles": []}
@@ -37,6 +38,7 @@ PORT_SEARCH = 50
 PROBE_TIMEOUT_S = 1.5
 RUNTIME_FILE = Path(os.environ.get("TAMPER_RUNTIME_FILE") or Path.home() / ".cache" / "tamper-proxy" / "panel.json")
 PANEL_MARKER = b'const TOKEN = "'
+TITLE_BAR_RGB = (0.165, 0.165, 0.176)  # the panel's --chrome
 
 
 def bundle_dir():
@@ -146,7 +148,7 @@ def running_panel(config):
 
 def page_url(base, **notes):
     """The panel URL with the window flags: desktop look for this OS, and what to tell the user on open."""
-    query = {"desktop": "mac" if sys.platform == "darwin" else "win", **{k: v for k, v in notes.items() if v}}
+    query = {k: v for k, v in notes.items() if v}
     return f"{base}/?{urlencode(query)}"
 
 
@@ -275,11 +277,10 @@ def restart():
 
 
 def native_mac_chrome(window):
-    """Proxyman-style window on macOS: the panel's own toolbar sits in the title bar, beside the traffic lights.
+    """A dark, title-less title bar on macOS, so the window matches the panel below it.
 
-    A transparent, title-less title bar over full-size content, plus an empty compact toolbar so the bar is
-    38 px tall like the panel's toolbar. AppKit calls must run on the main thread. Any failure keeps the
-    normal title bar.
+    The panel's toolbar stays below the title bar on purpose: over full-size content, the native bar hid it
+    and took its clicks. AppKit calls must run on the main thread. Any failure keeps the normal title bar.
     """
     if sys.platform != "darwin":
         return
@@ -293,14 +294,10 @@ def native_mac_chrome(window):
         ns_window = window.native
         if ns_window is None:
             return
-        ns_window.setStyleMask_(ns_window.styleMask() | AppKit.NSWindowStyleMaskFullSizeContentView)
         ns_window.setTitlebarAppearsTransparent_(True)
         ns_window.setTitleVisibility_(AppKit.NSWindowTitleHidden)
-        toolbar = AppKit.NSToolbar.alloc().initWithIdentifier_("tamper-proxy")
-        toolbar.setShowsBaselineSeparator_(False)
-        ns_window.setToolbar_(toolbar)
-        if hasattr(ns_window, "setToolbarStyle_"):
-            ns_window.setToolbarStyle_(AppKit.NSWindowToolbarStyleUnifiedCompact)
+        ns_window.setAppearance_(AppKit.NSAppearance.appearanceNamed_(AppKit.NSAppearanceNameDarkAqua))
+        ns_window.setBackgroundColor_(AppKit.NSColor.colorWithSRGBRed_green_blue_alpha_(*TITLE_BAR_RGB, 1.0))
 
     AppHelper.callAfter(apply)
 
@@ -320,7 +317,7 @@ def show(page, folder, config, on_close=None, attached=False):
     api.bind(window)
     if on_close:
         window.events.closed += on_close
-    window.events.before_show += lambda *_: native_mac_chrome(window)
+    window.events.before_show += lambda *_: (native_mac_chrome(window), statusbar.install(window))
     # Only the toolbar's empty areas drag the window; its buttons stay plain buttons.
     webview.settings["DRAG_REGION_DIRECT_TARGET_ONLY"] = True
     # HAR and settings exports are file downloads.

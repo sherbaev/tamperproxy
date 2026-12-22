@@ -22,9 +22,9 @@ import settings  # noqa: E402
 if HAS_MITM:
     from mitmproxy.test import tutils
 
-RECENT = [{"id": "f1", "ts": 1761730000.5, "method": "GET", "url": "https://api.example.com/infos?type=JOUR", "status": 500,
+RECENT = [{"id": "f1", "ts": 1761730000.5, "method": "GET", "url": "https://api.example.com/infos?page=2", "status": 500,
            "action": "map_local", "rule": "r1", "duration_ms": 12}]
-DETAILS = {"f1": {"request": {"url": "https://api.example.com/infos?type=JOUR", "headers": [["Authorization", "Bearer abc"]],
+DETAILS = {"f1": {"request": {"url": "https://api.example.com/infos?page=2", "headers": [["Authorization", "Bearer abc"]],
                               "body": "", "size": 0},
                   "response": {"status": 500, "reason": "Internal Server Error", "headers": [["Content-Type", "application/json"]],
                                "body": '{"error": "boom"}', "size": 17, "content_type": "application/json"}}}
@@ -92,6 +92,22 @@ def test_block_cookies_strips_the_request_cookie():
         assert "cookie" not in flow.request.headers
 
 
+def test_panel_design_defaults_to_charles():
+    actual = settings.validate({})
+
+    assert actual["design"] == "charles"
+
+
+def test_panel_design_accepts_proxyman_and_refuses_unknown_designs():
+    assert settings.validate({"design": "proxyman"})["design"] == "proxyman"
+    try:
+        settings.validate({"design": "winamp"})
+    except settings.SettingsError as error:
+        assert "design" in str(error)
+    else:
+        raise AssertionError("an unknown design was accepted")
+
+
 def test_block_cookies_strips_set_cookie_from_the_response():
     if not HAS_MITM:
         return
@@ -119,6 +135,48 @@ def test_recent_entries_carry_a_number_content_type_and_duration():
         assert (item["seq"], item["ctype"]) == (1, "application/json") and "duration_ms" in item
 
 
+def test_recent_entries_carry_request_and_response_sizes_for_the_size_column():
+    if not HAS_MITM:
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        addon = _addon(tmp, [])
+        flow = _flow("https://api.example.com/x")
+        flow.response = tutils.tresp(content=b"0123456789")
+
+        asyncio.run(addon.response(flow))
+
+        item = addon.recent[-1]
+        assert item["size"] == 10 and isinstance(item["req_size"], int)
+
+
+def test_flow_detail_has_an_overview_with_protocol_and_timing_like_charles():
+    if not HAS_MITM:
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        addon = _addon(tmp, [])
+        flow = _flow("https://api.example.com/x")
+        flow.response = tutils.tresp()
+
+        asyncio.run(addon.response(flow))
+
+        overview = addon.details[flow.id]["overview"]
+        assert overview["protocol"] == "HTTP/1.1"
+        assert {"request_start", "request_end", "response_start", "response_end"} <= set(overview["timing"])
+        assert {"client_address", "remote_address", "tls"} <= set(overview)
+
+
+def test_overview_without_a_response_leaves_response_timing_empty():
+    if not HAS_MITM:
+        return
+    import snapshot
+    flow = _flow("https://api.example.com/x")
+    flow.response = None
+
+    actual = snapshot.overview(flow)
+
+    assert actual["timing"]["response_end"] is None
+
+
 # ---------- HAR + find in session ----------
 
 def test_har_export_lists_each_call_with_its_response():
@@ -128,7 +186,7 @@ def test_har_export_lists_each_call_with_its_response():
     assert actual["log"]["version"] == "1.2"
     assert (entry["request"]["method"], entry["response"]["status"]) == ("GET", 500)
     assert entry["response"]["content"]["text"] == '{"error": "boom"}'
-    assert entry["request"]["queryString"] == [{"name": "type", "value": "JOUR"}]
+    assert entry["request"]["queryString"] == [{"name": "page", "value": "2"}]
     assert entry["startedDateTime"].endswith("Z") and "map_local" in entry["comment"]
 
 
@@ -168,6 +226,36 @@ def test_panel_downloads_the_session_as_har_with_the_token_in_the_link():
     _with_panel(check)
 
 
+def _page(port, path="/"):
+    return _call(port, "GET", path)[1].decode()
+
+
+def test_panel_serves_the_charles_design_by_default():
+    def check(port, _addon, _token):
+        page = _page(port)
+
+        assert 'id="tabStructure"' in page and 'data-design="charles"' in page
+    _with_panel(check)
+
+
+def test_panel_serves_the_proxyman_design_when_chosen_in_settings():
+    def check(port, addon, _token):
+        addon.update_settings({"design": "proxyman"})
+
+        page = _page(port)
+
+        assert 'id="sidebarBtn"' in page and 'data-design="proxyman"' in page
+    _with_panel(check)
+
+
+def test_panel_design_can_be_picked_in_the_url_for_one_window():
+    def check(port, _addon, _token):
+        page = _page(port, "/?design=proxyman")
+
+        assert 'data-design="proxyman"' in page and "__PANEL_TOKEN__" not in page
+    _with_panel(check)
+
+
 def test_har_download_without_the_token_is_refused():
     def check(port, _unused, _token):
         assert _call(port, "GET", "/api/har?token=wrong")[0] == 403
@@ -197,6 +285,29 @@ def test_settings_export_then_import_restores_rules_and_settings():
         assert status == 200
         assert [r["id"] for r in rules.read_config(addon.rules_file)["rules"]] == ["a"]
         assert addon.settings["latency_ms"] == 250
+    _with_panel(check)
+
+
+def test_saving_settings_without_a_design_keeps_the_chosen_design():
+    def check(port, addon, token):
+        auth = {"X-Panel-Token": token, "Content-Type": "application/json"}
+        _call(port, "POST", "/api/settings", {"design": "proxyman"}, auth)
+
+        _call(port, "POST", "/api/settings", {"latency_ms": 100}, auth)
+
+        assert addon.settings["design"] == "proxyman" and addon.settings["latency_ms"] == 100
+    _with_panel(check)
+
+
+def test_import_keeps_this_persons_design():
+    def check(port, addon, token):
+        auth = {"X-Panel-Token": token, "Content-Type": "application/json"}
+        _call(port, "POST", "/api/settings", {"design": "proxyman"}, auth)
+        bundle = {"format": panel.EXPORT_FORMAT, "settings": {"latency_ms": 300, "design": "charles"}}
+
+        status, _ = _call(port, "POST", "/api/import", bundle, auth)
+
+        assert status == 200 and addon.settings["design"] == "proxyman" and addon.settings["latency_ms"] == 300
     _with_panel(check)
 
 

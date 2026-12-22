@@ -47,6 +47,10 @@ Device proxy   :  192.168.1.20:8080         set this on the phone (see Connect a
 Stop with **Ctrl+C**. The example profile mocks a public demo API, so you can try every feature
 before pointing it at your own app.
 
+> [!TIP]
+> **Testing one screen in several states?** Put your tampers into [QA cases and scenarios](#qa-cases-and-scenarios):
+> one case per test plan item, one scenario per state, one switch to move the app between them.
+
 ## Features
 
 | | Charles | tamper-proxy |
@@ -150,7 +154,24 @@ With two or more environments the Endpoints tab shows a button for each.
 
 ## The panel
 
-One window laid out like Proxyman: a toolbar (pause, new rule, clear, repeat, the *Listening on* address),
+Two designs over the same proxy, rules, QA cases and settings. Switch with **View → Design** (or the
+**Design** buttons in Proxy Settings); the choice is saved in your profile's `settings.json`, and
+`http://127.0.0.1:8082/?design=proxyman` opens one window in the other design without changing it.
+Importing a teammate's settings never changes your design.
+
+**Charles Proxy** (the default), for teams coming from Charles: the same menus (File, Edit, View, Proxy,
+Tools, Help), toolbar (clear, record, SSL proxying, throttle, breakpoints, compose, repeat, tools,
+settings), **Structure** and **Sequence** views (Code, Method, Host, Path, Start, Duration, Size,
+Status, Info), the Filter row, and the inspector with **Overview · Contents · Summary · Chart · Notes**
+(Contents: request on top, response below, each with Headers · Query String · Cookies · Text · Hex ·
+JSON · JSON Text · Raw along the bottom). Right-click a request or host for Copy URL, Copy cURL
+Request, Compose, Repeat, Focus, Breakpoints, Map Remote…, Map Local…, Rewrite…, Block List, Disable SSL
+Proxying, Clear. **Tools → Map Local… / Map Remote… / Rewrite…** and **Proxy → Breakpoint Settings…**
+open a settings window per tool (Enable checkbox, one row per location, Add / Edit / Remove);
+**Tools → QA Cases & Rules…** opens the cases (Charles' Rewrite *sets*, one scenario per state).
+Icons and name are tamper-proxy's own, not Charles' artwork.
+
+**Proxyman**: one window with a toolbar (pause, new rule, clear, repeat, the *Listening on* address),
 a sidebar (**QA Cases** as folders with their scenarios inside, **Tools** for each rule type, **Favorites**
 for focused hosts, **Domains**), the traffic table with content-type filters (All · HTTP · HTTPS · WebSocket ·
 JSON · Form · XML · JS · CSS · GraphQL · This case · Tampered · Errors), and the inspector below or beside it
@@ -192,8 +213,11 @@ later save is re-applied on top of the newer rules.
 
 ## QA cases and scenarios
 
-For testers who check the same screens in several states. Instead of switching rules one by one,
-you flip one switch and the app is in the state you want to check.
+> [!IMPORTANT]
+> **A case is one item from your test plan. A scenario is one state of the app to check in that case.**
+> Flip a scenario's switch and every tamper it needs goes on, while every other scenario goes off.
+
+For testers who check the same screens in several states, so you never switch rules one by one.
 
 | | What it is | Example |
 |---|---|---|
@@ -203,10 +227,42 @@ you flip one switch and the app is in the state you want to check.
 
 ```
 TC-2481 · Profile progress
-├── 0%            off
-├── 30%           on    ← the app is in this state, all its tampers apply
-└── Server error  off
+├── 0%               off
+├── 30%              on    ← the app is in this state, all its tampers apply
+└── 100%             off
+TC-2502 · Order list
+├── Empty list       off
+├── Server error     off
+├── Slow network     off
+└── Session expired  off
 ```
+
+**Examples: each case with its scenarios**
+
+**`TC-2481` · Profile progress:** one call, a different mock for each state.
+
+| Scenario | Tampers | What to check |
+|---|---|---|
+| **0%** | Map Local `GET /api/progress` → `mocks/progress_0.json` | Empty bar, button says *Start* |
+| **30%** | Map Local `GET /api/progress` → `mocks/progress_30.json` | Orange bar, button says *Continue* |
+| **100%** | Map Local `GET /api/progress` → `mocks/progress_100.json` | Full bar, button says *Done* |
+
+**`TC-2502` · Order list:** one screen, every way the backend can let it down.
+
+| Scenario | Tampers | What to check |
+|---|---|---|
+| **Empty list** | Map Local `GET /api/orders` → `responses/200_empty_list.json` | The empty message shows, not a blank screen |
+| **Server error** | Map Local `GET /api/orders` → `responses/500_server_error.json`, status 500 | Error message with a way to retry |
+| **Slow network** | Delay `GET /api/orders` by 3000 ms | Loading state shows, nothing loads twice |
+| **Session expired** | Rewrite `GET /api/orders` to status 401 | The app goes back to login |
+
+**`TC-2610` · Checkout:** a scenario can hold several tampers, on different calls.
+
+| Scenario | Tampers | What to check |
+|---|---|---|
+| **Payment fails** | Map Local `GET /api/cart` → `mocks/cart_two_items.json`<br>Map Local `POST /api/payments` → `responses/500_server_error.json`, status 500 | The error shows and the cart keeps its two items |
+| **Staging payments** | Map Remote `/api/payments/` → `https://staging.example.com` | The whole payment flow works on staging |
+| **Odd cart total** | Breakpoint on the response of `GET /api/cart` | Edit the total live and see how the screen copes |
 
 **Set one up**
 
@@ -376,6 +432,7 @@ certificate files.
   adds any folder. The app restarts the proxy for the new profile.
 - **Already running:** when `proxy.sh` is running, the app opens its window on that proxy instead; when the ports
   are taken by something else, it picks the next free ones and says so.
+- **Menu bar icon (macOS):** shows the proxy address and the scenario being tested, and switches each tool on or off (Map Local, Map Remote, Rewrite, Delay, Breakpoints). A tool that is off keeps its rules; they just do nothing, and the status bar says so.
 - **Menus** follow Charles: File (profiles, HAR export, import/export), View, Proxy, Tools (No caching, Block cookies,
   Map Local, Rewrite, Breakpoints…), Help.
 

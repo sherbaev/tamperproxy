@@ -79,7 +79,8 @@ the previous rules stay active, so a typo silently does nothing.
 {"ssl": {"mode": "all", "hosts": []},              // all | only | except: which HTTPS hosts are decrypted
  "focus": {"enabled": false, "hosts": []},          // Traffic list shows only these hosts
  "block": {"enabled": false, "hosts": []},          // answered 403, never reach the server
- "no_cache": false, "latency_ms": 0, "app_timeout_s": 30}
+ "no_cache": false, "latency_ms": 0, "app_timeout_s": 30,
+ "tools_off": []}                                    // whole tools off (map_local, rewrite, breakpoint...): their rules do nothing
 ```
 
 Host patterns: `api.example.com`, `*.example.com`, `*`. Hosts that are not decrypted pass through

@@ -179,7 +179,8 @@ def status(panel, _args):
             "groups": [{"name": g["name"], "enabled": g["enabled"],
                         "rules": sum(1 for r in state["rules"] if r.get("group") == g["name"])} for g in state["groups"]],
             "recent_requests": len(recent), "errors_in_recent": sum(1 for r in recent if (r["status"] or 0) >= 400),
-            "paused_calls": len(panel.get("/api/paused"))}
+            "paused_calls": len(panel.get("/api/paused")),
+            "tools_off": panel.get("/api/settings")["tools_off"]}
 
 
 def list_traffic(panel, args):

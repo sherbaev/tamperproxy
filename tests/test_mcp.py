@@ -136,6 +136,7 @@ def test_status_counts_rules_groups_and_errors():
         assert not is_error
         assert (result["total_rules"], result["errors_in_recent"]) == (2, 1)
         assert [g["name"] for g in result["groups"]] == ["0%", "error"]
+        assert result["tools_off"] == []
     _with_proxy(check)
 
 

@@ -1,7 +1,8 @@
 """Native menu bar of the desktop app, laid out like Charles: File, View, Proxy, Tools, Help.
 
 Most items run a function of the panel page in the window (the page already has every feature), so
-the menus and the panel's own buttons always do the same thing.
+the menus and the panel's own buttons always do the same thing. The page is one of two designs
+(Charles or Proxyman); items that only one design has go through designCall(), which says where to find them.
 """
 
 from pathlib import Path
@@ -27,13 +28,18 @@ def build(window, app):
             MenuAction("Open data folder", app.open_data),
         ]),
         Menu("View", [
+            MenuAction("Design: Charles Proxy", page("setDesign('charles')")),
+            MenuAction("Design: Proxyman", page("setDesign('proxyman')")),
+            MenuSeparator(),
+            MenuAction("Structure", page("designCall('showView', 'structure')")),
+            MenuAction("Sequence", page("designCall('showView', 'sequence')")),
             MenuAction("Traffic", page("showTab('traffic')")),
-            MenuAction("Rules", page("openRules('all')")),
+            MenuAction("QA cases and rules", page("openRules('all')")),
             MenuAction("Endpoints", page("showTab('endpoints')")),
             MenuSeparator(),
-            MenuAction("Show / hide sidebar", page("toggleSidebar()")),
-            MenuAction("Inspector below / on the right", page("$('layoutBtn').click()")),
-            MenuAction("Light / dark", page("$('themeBtn').click()")),
+            MenuAction("Show / hide sidebar", page("designCall('toggleSidebar')")),
+            MenuAction("Inspector below / on the right", page("designCall('toggleLayout')")),
+            MenuAction("Light / dark", page("toggleTheme()")),
             MenuSeparator(),
             MenuAction("Smaller text", page("applyTextSize('small')")),
             MenuAction("Default text size", page("applyTextSize('default')")),
@@ -41,9 +47,13 @@ def build(window, app):
             MenuAction("Always on top", app.toggle_on_top),
         ]),
         Menu("Proxy", [
-            MenuAction("Pause / resume live updates", page("$('pauseBtn').click()")),
-            MenuAction("Proxy settings…", page("openSettings()")),
-            MenuAction("SSL proxying…", page("openSettings()")),
+            MenuAction("Start / stop recording", page("$('pauseBtn').click()")),
+            MenuAction("Start / stop throttling", page("designCall('toggleThrottling')")),
+            MenuAction("Enable / disable breakpoints", page("toggleTool('breakpoint')")),
+            MenuSeparator(),
+            MenuAction("Throttle settings…", page("openSettings('throttle')")),
+            MenuAction("SSL proxying settings…", page("openSettings('ssl')")),
+            MenuAction("Proxy settings…", page("openSettings('proxy')")),
             MenuAction("Device setup…", page("$('setup').showModal()")),
             MenuAction("Show certificate files", lambda: app.open_path(Path.home() / ".mitmproxy")),
             MenuSeparator(),
@@ -59,11 +69,18 @@ def build(window, app):
             MenuAction("Delay…", page("openRules('delay')")),
             MenuAction("Breakpoints…", page("openRules('breakpoint')")),
             MenuSeparator(),
-            MenuAction("Block list / Allow list…", page("openSettings()")),
+            MenuAction("Map Local on / off", page("toggleTool('map_local')")),
+            MenuAction("Map Remote on / off", page("toggleTool('map_remote')")),
+            MenuAction("Rewrite on / off", page("toggleTool('rewrite')")),
+            MenuAction("Delay on / off", page("toggleTool('delay')")),
+            MenuAction("Breakpoints on / off", page("toggleTool('breakpoint')")),
+            MenuSeparator(),
+            MenuAction("Block list…", page("openSettings('block')")),
+            MenuAction("Allow list…", page("openSettings('allow')")),
             MenuSeparator(),
             MenuAction("New rule", page("openEditor(null, { group: defaultGroup() })")),
-            MenuAction("Repeat selected request", page("repeatSelected()")),
-            MenuAction("Edit and repeat selected request…", page("composeSelected()")),
+            MenuAction("Repeat", page("repeatSelected()")),
+            MenuAction("Compose…", page("composeSelected()")),
             MenuSeparator(),
             MenuAction("Add tamper folder…", app.add_library),
         ]),
